@@ -5276,6 +5276,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             MultiLine = isMultiline,
             TextEditable = true,
             Active = true,
+            Interactable = true,
             Selectable = true,
             ClearTextOnFocus = false,
             BackgroundTransparency = 1,
@@ -13519,6 +13520,7 @@ function window.new(framework: any, props: { [string]: any }?)
         BackgroundTransparency = style.Alpha.Window,
         BorderSizePixel = 0,
         ClipsDescendants = false,
+        Interactable = true,
         ZIndex = 2,
         Parent = screenGui,
     })

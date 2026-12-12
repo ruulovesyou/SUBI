@@ -235,6 +235,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             MultiLine = isMultiline,
             TextEditable = true,
             Active = true,
+            Interactable = true,
             Selectable = true,
             ClearTextOnFocus = false,
             BackgroundTransparency = 1,

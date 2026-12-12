@@ -112,6 +112,7 @@ function window.new(framework: any, props: { [string]: any }?)
         BackgroundTransparency = style.Alpha.Window,
         BorderSizePixel = 0,
         ClipsDescendants = false,
+        Interactable = true,
         ZIndex = 2,
         Parent = screenGui,
     })
