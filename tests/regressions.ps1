@@ -109,7 +109,7 @@ Assert-Contains $input 'fieldButton\.MouseButton1Click' 'input pill captures foc
 Assert-Contains $input 'Focused:Connect[\s\S]{0,300}setDisplayText\(rawBuffer\)' 'password reveals raw text while editing'
 Assert-Contains $input 'FocusLost:Connect[\s\S]{0,450}passwordHidden' 'password masks only after focus is lost'
 Assert-Contains $popover 'blockMainFrame' 'external search dimming does not disable the main frame'
-Assert-Contains $popover 'local blockMainFrame[\s\S]{0,180};\s*\(win\._mainFrame :: any\)\.Interactable' 'popover cast assignment is unambiguous Luau'
+Assert-Contains $popover 'local blockMainFrame[\s\S]{0,180}win\._mainFrame\.Interactable\s*=\s*not blockMainFrame' 'popover assignment is parser-safe Luau'
 Assert-Contains $popover 'local onOutside = self\._externalOnOutside' 'popover close captures external cleanup'
 Assert-Contains $searchPortal 'resBtn\.MouseButton1Down' 'search result activates before FocusLost'
 if ($searchPortal -match 'initScope:delay\(0\.15') { throw 'FAIL: search close delays direct input handoff' } else { Write-Output 'PASS: search closes without handoff delay' }
