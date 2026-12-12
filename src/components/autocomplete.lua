@@ -37,6 +37,20 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     tb:bind(box, "BackgroundColor3", "input")
     tb:bind(box, "TextColor3", "text")
 
+    local suggestionsList = instance.create("Frame", {
+        Name = "SuggestionsList",
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = tb:get("pop"),
+        BorderSizePixel = 0,
+        Visible = false,
+        Parent = rowMeta.bottomRow,
+    }) :: Frame
+    instance.corner(suggestionsList, 6)
+    instance.padding(suggestionsList, 4, 4, 4, 4)
+    instance.list(suggestionsList, { Padding = UDim.new(0, 2) })
+    tb:bind(suggestionsList, "BackgroundColor3", "pop")
+
     local gen = 0
     local function querySuggestions(q: string): { string }
         gen += 1
@@ -57,16 +71,85 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         return out
     end
 
+    local function hideSuggestions()
+        suggestionsList.Visible = false
+        if rowMeta.controlSlot.Parent ~= rowMeta.bottomRow then
+            rowMeta.bottomRow.Visible = false
+        end
+        for _, child in ipairs(suggestionsList:GetChildren()) do
+            if child:IsA("GuiObject") then child:Destroy() end
+        end
+    end
+
+    local function renderSuggestions()
+        for _, child in ipairs(suggestionsList:GetChildren()) do
+            if child:IsA("GuiObject") then child:Destroy() end
+        end
+
+        local query = box.Text
+        if query == "" then
+            hideSuggestions()
+            return
+        end
+
+        local matches = querySuggestions(query)
+        if #matches == 0 then
+            hideSuggestions()
+            return
+        end
+
+        for index, suggestion in ipairs(matches) do
+            local option = instance.create("TextButton", {
+                Name = "Suggestion_" .. tostring(index),
+                Text = suggestion,
+                Font = Enum.Font.Gotham,
+                TextSize = 11,
+                TextColor3 = tb:get("text"),
+                TextXAlignment = Enum.TextXAlignment.Left,
+                AutoButtonColor = false,
+                BackgroundColor3 = tb:get("hover"),
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 26),
+                LayoutOrder = index,
+                Parent = suggestionsList,
+            }) :: TextButton
+            instance.corner(option, 4)
+            instance.padding(option, 0, 8, 0, 8)
+            tb:bind(option, "TextColor3", "text")
+            tb:bind(option, "BackgroundColor3", "hover")
+            option.MouseEnter:Connect(function()
+                option.BackgroundTransparency = 0
+            end)
+            option.MouseLeave:Connect(function()
+                option.BackgroundTransparency = 1
+            end)
+            option.MouseButton1Click:Connect(function()
+                reg:set(flag, suggestion)
+                box.Text = suggestion
+                hideSuggestions()
+                box:ReleaseFocus()
+            end)
+        end
+
+        suggestionsList.Visible = true
+        if rowMeta.controlSlot.Parent ~= rowMeta.bottomRow then
+            rowMeta.bottomRow.Visible = true
+        end
+    end
+
+    box:GetPropertyChangedSignal("Text"):Connect(renderSuggestions)
+    box.Focused:Connect(renderSuggestions)
+
     box.FocusLost:Connect(function()
         reg:set(flag, box.Text)
     end)
 
-    reg:on(flag, function(val, old, meta)
+    instance.own(rowMeta.row, reg:on(flag, function(val, old, meta)
         box.Text = tostring(val or "")
         if cb and not (meta and meta.silentCallback) then
             pcall(cb, val, old)
         end
-    end)
+    end))
 
     local self = setmetatable({
         _flag = flag,

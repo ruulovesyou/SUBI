@@ -93,12 +93,12 @@ function radioGroup.new(parentGroup: any, props: { [string]: any }?)
         end)
     end
 
-    reg:on(flag, function(val, old, meta)
+    instance.own(rowMeta.row, reg:on(flag, function(val, old, meta)
         paint(val)
         if cb and not (meta and meta.silentCallback) then
             pcall(cb, val, old)
         end
-    end)
+    end))
     paint(reg:get(flag))
 
     local self = setmetatable({

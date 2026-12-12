@@ -95,12 +95,12 @@ function checkboxGroup.new(parentGroup: any, props: { [string]: any }?)
         end)
     end
 
-    reg:on(flag, function(val, old, meta)
+    instance.own(rowMeta.row, reg:on(flag, function(val, old, meta)
         paint(val)
         if cb and not (meta and meta.silentCallback) then
             pcall(cb, table.clone(val or {}), old)
         end
-    end)
+    end))
     paint(reg:get(flag))
 
     local self = setmetatable({ _flag = flag, _row = rowMeta.row, _window = win }, checkboxGroup)
