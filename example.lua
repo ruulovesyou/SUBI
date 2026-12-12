@@ -2,7 +2,7 @@
 -- Executor entry point. It supports an injected local bundle, readfile, and GitHub fallback.
 
 local globalEnv = if type(getgenv) == "function" then getgenv() else _G
-local REMOTE_BUNDLE_URL = "https://raw.githubusercontent.com/ruulovesyou/SUBI/main/dist/SubUI.lua"
+local REMOTE_BUNDLE_URL = "https://raw.githubusercontent.com/ruulovesyou/SUBI/6f35fb58fddc456fafe9f7387f6dd58a4adcf087/dist/SubUI.lua"
 local LOCAL_BUNDLE_NAMES = { "SubUI.lua", "Sub_UIv2/dist/SubUI.lua", "SUBI/dist/SubUI.lua" }
 
 local function compile(source: string, chunkName: string)

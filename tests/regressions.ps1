@@ -72,6 +72,7 @@ if ($dist -match 'test04') { throw 'FAIL: distribution references legacy reposit
 if ($example -match 'require\(script') { throw 'FAIL: example has external script require calls' } else { Write-Output 'PASS: example has no external script require calls' }
 Assert-Contains $example 'loadstring' 'example uses loadstring initialization'
 Assert-Contains $example 'ruulovesyou/SUBI' 'example uses the SUBI repository'
+Assert-Contains $example 'ruulovesyou/SUBI/[0-9a-f]{40}/dist/SubUI\.lua' 'example uses a commit-pinned raw bundle'
 foreach ($category in @('Basics','Inputs','Selections','Layout','Feedback','Window Management','Configuration','Diagnostics')) {
     Assert-Contains $example ([regex]::Escape($category)) "example includes $category category"
 }
