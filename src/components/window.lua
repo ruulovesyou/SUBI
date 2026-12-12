@@ -283,6 +283,7 @@ function window.new(framework: any, props: { [string]: any }?)
         TextXAlignment = Enum.TextXAlignment.Left,
         ClearTextOnFocus = false,
         BackgroundTransparency = 1,
+        Interactable = true,
         Position = UDim2.fromOffset(31, 0),
         Size = UDim2.new(1, -58, 1, 0),
         ZIndex = 13,

@@ -109,6 +109,9 @@ function instance.create(className: string, props: { [string]: any }?, children:
         if not props or props.TextEditable == nil then
             inst.TextEditable = true
         end
+        if not props or props.Interactable == nil then
+            inst.Interactable = true
+        end
     end
     local deferredParent: Instance? = nil
     local effectiveProps = if props then security.sanitizeCreateProps(className, props, props.Parent) else nil

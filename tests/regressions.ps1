@@ -46,6 +46,7 @@ $example = Read-Source 'example.lua'
 $runtime = Read-Source 'src/utility/runtime.lua'
 $themeStudio = Read-Source 'src/components/themeStudio.lua'
 $input = Read-Source 'src/components/input.lua'
+$instance = Read-Source 'src/utility/instance.lua'
 $window = Read-Source 'src/components/window.lua'
 $init = Read-Source 'src/init.lua'
 $utilityInit = Read-Source 'src/utility/init.lua'
@@ -90,6 +91,8 @@ Assert-Contains $config 'function configManager:SetCustomTheme' 'config manager 
 Assert-Contains $input 'TextEditable\s*=\s*true' 'text input is explicitly editable'
 Assert-Contains $input 'Active\s*=\s*true' 'text input captures focus'
 Assert-Contains $input 'Interactable\s*=\s*true' 'text input accepts interaction'
+Assert-Contains $instance 'if not props or props.Interactable == nil' 'all TextBoxes accept interaction by default'
+Assert-Contains $window 'Name = "SearchInput"[\s\S]{0,700}Interactable\s*=\s*true' 'search input accepts interaction'
 Assert-Contains $window 'Interactable\s*=\s*true' 'window root accepts interaction'
 
 foreach ($component in @('themeStudio','checkboxGroup','autocomplete','container','imageViewer','priorityList','radioGroup')) {
