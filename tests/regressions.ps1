@@ -89,6 +89,9 @@ if ($main -match 'require\(script') { throw 'FAIL: root entrypoint has external 
 if ((Get-FileHash (Join-Path $PSScriptRoot '..\dist\SubUI.lua')).Hash -ne (Get-FileHash (Join-Path $PSScriptRoot '..\main.lua')).Hash) { throw 'FAIL: root entrypoint differs from distribution' } else { Write-Output 'PASS: root entrypoint matches distribution' }
 if ($example -match 'require\(script') { throw 'FAIL: example has external script require calls' } else { Write-Output 'PASS: example has no external script require calls' }
 Assert-Contains $example 'loadstring' 'example uses loadstring initialization'
+Assert-Contains $example 'game:HttpGet' 'example supports direct executor HTTP loading'
+Assert-Contains $example 'SUBUI_LOCAL_BUNDLE' 'example supports an explicit local bundle override'
+Assert-Contains $example 'SubUI loader failed' 'example reports loader failures explicitly'
 Assert-Contains $example 'ruulovesyou/SUBI' 'example uses the SUBI repository'
 Assert-Contains $example 'ruulovesyou/SUBI/dev/main\.lua' 'example uses the stable dev main entrypoint'
 foreach ($category in @('Basics','Inputs','Selections','Layout','Feedback','Window Management','Configuration','Diagnostics')) {

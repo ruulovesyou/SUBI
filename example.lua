@@ -30,29 +30,58 @@ local function readLocalBundle(): string?
 end
 
 local function fetchRemote(url: string): string
-    if type(globalEnv.request) == "function" then
-        local response = globalEnv.request({ Url = url, Method = "GET" })
-        assert(response and tonumber(response.StatusCode or 0) >= 200 and tonumber(response.StatusCode or 0) < 300,
-            "SubUI request failed")
+    local function responseBody(response: any): string?
+        if type(response) ~= "table" or type(response.Body) ~= "string" then
+            return nil
+        end
+        local status = tonumber(response.StatusCode)
+        if response.Success == false or (status and (status < 200 or status >= 300)) then
+            return nil
+        end
         return response.Body
+    end
+
+    if type(globalEnv.request) == "function" then
+        local ok, response = pcall(globalEnv.request, { Url = url, Method = "GET" })
+        local body = if ok then responseBody(response) else nil
+        if body then return body end
     end
     local synLib = rawget(_G, "syn")
     if synLib and type(synLib.request) == "function" then
-        local response = synLib.request({ Url = url, Method = "GET" })
-        assert(response and tonumber(response.StatusCode or 0) >= 200 and tonumber(response.StatusCode or 0) < 300,
-            "SubUI request failed")
-        return response.Body
+        local ok, response = pcall(synLib.request, { Url = url, Method = "GET" })
+        local body = if ok then responseBody(response) else nil
+        if body then return body end
     end
     assert(game and type(game.HttpGet) == "function", "No executor HTTP client is available")
-    return game:HttpGet(url)
+    local ok, body = pcall(function() return game:HttpGet(url, true) end)
+    if ok and type(body) == "string" and #body > 0 then return body end
+    local okFallback, fallbackBody = pcall(function() return game:HttpGet(url) end)
+    assert(okFallback and type(fallbackBody) == "string" and #fallbackBody > 0, "SubUI HTTP request returned no source")
+    return fallbackBody
 end
 
 local function loadSubUI()
+    local override = globalEnv.SUBUI_LOCAL_BUNDLE
+    if type(override) == "string" and #override > 0 then
+        return compile(override, "@SubUI-local-override")
+    end
+
+    local remoteOk, remoteResult = pcall(function()
+        return compile(fetchRemote(REMOTE_BUNDLE_URL .. "?t=" .. tostring(os.time())), "@SubUI-remote")
+    end)
+    if remoteOk and type(remoteResult) == "table" then
+        return remoteResult
+    end
+
     local localSource = readLocalBundle()
     if localSource then
-        return compile(localSource, "@SubUI-local")
+        local localOk, localResult = pcall(function() return compile(localSource, "@SubUI-local-file") end)
+        if localOk and type(localResult) == "table" then
+            return localResult
+        end
+        error("SubUI loader failed. Remote: " .. tostring(remoteResult) .. ". Local bundle also failed.")
     end
-    return compile(fetchRemote(REMOTE_BUNDLE_URL .. "?t=" .. tostring(os.time())), "@SubUI-remote")
+    error("SubUI loader failed. Remote: " .. tostring(remoteResult) .. ". No local bundle was found.")
 end
 
 local SubUI = loadSubUI()
@@ -61,7 +90,7 @@ local window = SubUI:CreateWindow({
     Title = "SubUI v2 Component Explorer",
     Theme = "Obsidian",
     ConfigFolder = "SubUI",
-    ConfigFile = "component-explorer",
+    ConfigName = "component-explorer",
     ToggleKey = "RightShift",
 })
 
