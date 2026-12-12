@@ -398,13 +398,14 @@ function popover:_syncInput(active: boolean)
     if not win or not win._gui or not win._gui.Parent then return end
     -- O(1) / O(stack depth) hierarchical Interactable gating without GetDescendants()
     pcall(function()
-        if win._mainFrame then
-            (win._mainFrame :: any).Interactable = not active
-        end
         local stackCount = #self._stack
         local modalOpen = self._activeModal ~= nil
         local dialogOpen = (self._dialogMask and self._dialogMask.Visible == true) or modalOpen
         local menuOpen = self._menu and self._menu.Visible == true
+        if win._mainFrame then
+            local blockMainFrame = (stackCount > 0) or (#self._closing > 0) or dialogOpen or menuOpen
+            (win._mainFrame :: any).Interactable = not blockMainFrame
+        end
         for i, entry in ipairs(self._stack) do
             if entry.panel and entry.panel.Parent then
                 (entry.panel :: any).Interactable = (not dialogOpen) and (not menuOpen) and (i == stackCount)
@@ -614,6 +615,7 @@ function popover:CloseContextMenu(animated: boolean?)
 end
 
 function popover:Close()
+    local onOutside = self._externalOnOutside
     self._token += 1
     if self._activeModal then
         self._activeModal:Destroy()
@@ -638,6 +640,7 @@ function popover:Close()
     self._externalOnOutside = nil
     self._zCursor = 62
     self:_refreshDimmer()
+    if onOutside then pcall(onOutside) end
 end
 
 function popover:IsOpen(kind: string, anchor: GuiObject?): boolean
@@ -1938,7 +1941,6 @@ function popover:Destroy()
     end
     table.clear(self._boundsConns)
     if self._menu then motionEngine.cancel(self._menu) end
-    if self._dialogCard then motionEngine.cancel(self._dialogCard) end
     for _, entry in ipairs(self._stack) do
         if entry.panel then motionEngine.cancel(entry.panel) end
     end

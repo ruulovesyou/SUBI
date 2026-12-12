@@ -154,6 +154,15 @@ function searchPortal.attach(win: any, initScope: any)
 
     local function highlightSearchSlot(idx: number)
         activeSearchIdx = idx
+        local rowTop = (idx - 1) * 40
+        local rowBottom = rowTop + 38
+        local viewH = math.max(38, searchPop.AbsoluteSize.Y - 16)
+        local scrollY = searchPop.CanvasPosition.Y
+        if rowTop < scrollY then
+            searchPop.CanvasPosition = Vector2.new(searchPop.CanvasPosition.X, rowTop)
+        elseif rowBottom > scrollY + viewH then
+            searchPop.CanvasPosition = Vector2.new(searchPop.CanvasPosition.X, rowBottom - viewH)
+        end
         for i = 1, MAX_SEARCH_SLOTS do
             local slot = searchPool[i]
             if slot.btn.Visible then
@@ -193,23 +202,26 @@ function searchPortal.attach(win: any, initScope: any)
             entry.tab:Select()
             return
         end
-        entry.group:SetFolded(false)
+        if entry.group then entry.group:SetFolded(false) end
         if entry.tab._category then
             win:_expandCategory(entry.tab._category)
         end
         entry.tab:Select()
         if entry.row and entry.row.Parent then
-            local page = entry.tab._page
-            if page then
-                local relY = (entry.row.AbsolutePosition.Y - page.AbsolutePosition.Y) / math.max(0.5, win._scale)
-                page.CanvasPosition = Vector2.new(0, math.max(0, page.CanvasPosition.Y + relY - 80))
-            end
-            local hl = instance.stroke(entry.row, tb:get("accent"), 1.5, 0)
-            runtime.tween(hl, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                Transparency = 1,
-            }, win._animations)
-            initScope:delay(1.25, function()
-                if hl and hl.Parent then hl:Destroy() end
+            task.defer(function()
+                if not entry.row or not entry.row.Parent then return end
+                local page = entry.tab._page
+                if page then
+                    local relY = (entry.row.AbsolutePosition.Y - page.AbsolutePosition.Y) / math.max(0.5, win._scale)
+                    page.CanvasPosition = Vector2.new(0, math.max(0, page.CanvasPosition.Y + relY - 80))
+                end
+                local hl = instance.stroke(entry.row, tb:get("accent"), 1.5, 0)
+                runtime.tween(hl, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Transparency = 1,
+                }, win._animations)
+                initScope:delay(1.25, function()
+                    if hl and hl.Parent then hl:Destroy() end
+                end)
             end)
         end
     end
@@ -299,7 +311,7 @@ function searchPortal.attach(win: any, initScope: any)
             highlightSearchSlot(slotIdx)
         end)
 
-        resBtn.MouseButton1Click:Connect(function()
+        resBtn.MouseButton1Down:Connect(function()
             activateSearchEntry(slot.targetEntry)
         end)
     end
@@ -333,6 +345,12 @@ function searchPortal.attach(win: any, initScope: any)
         local totalMatches = 0
 
         if q == "" then
+            for i = #win._recentSearches, 1, -1 do
+                local entry = win._recentSearches[i]
+                local alive = entry and ((entry.kind == "tab" and entry.tab and entry.tab._page and entry.tab._page.Parent)
+                    or (entry.row and entry.row.Parent))
+                if not alive then table.remove(win._recentSearches, i) end
+            end
             if showRecentsOnEmpty and #win._recentSearches > 0 then
                 for _, entry in ipairs(win._recentSearches) do
                     totalMatches += 1
@@ -446,11 +464,9 @@ function searchPortal.attach(win: any, initScope: any)
                 return
             end
         end
-        initScope:delay(0.15, function()
-            if not win._destroyed and searchBox.Parent and not searchBox:IsFocused() then
-                setSearchVisible(false)
-            end
-        end)
+        if not win._destroyed and searchBox.Parent and not searchBox:IsFocused() then
+            setSearchVisible(false)
+        end
     end)
 
     return {

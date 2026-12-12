@@ -126,13 +126,20 @@ function priorityList.new(parentGroup: any, props: { [string]: any }?)
                     end
                     dragCleanup = stopDrag
 
+                    local rowMidpoints: { [string]: number } = {}
+                    for _, child in ipairs(listFrame:GetChildren()) do
+                        if child:IsA("GuiObject") then
+                            rowMidpoints[child.Name] = child.AbsolutePosition.Y + child.AbsoluteSize.Y * 0.5
+                        end
+                    end
+
                     local function updatePreview(pointerY: number)
                         local currentIndex = table.find(preview, id)
                         if not currentIndex then return end
                         local targetIndex = 1
                         for _, child in ipairs(listFrame:GetChildren()) do
                             if child:IsA("GuiObject") and child ~= itemRow then
-                                local center = child.AbsolutePosition.Y + child.AbsoluteSize.Y * 0.5
+                                local center = rowMidpoints[child.Name] or (child.AbsolutePosition.Y + child.AbsoluteSize.Y * 0.5)
                                 if pointerY > center then targetIndex += 1 end
                             end
                         end
@@ -191,7 +198,6 @@ function priorityList.new(parentGroup: any, props: { [string]: any }?)
         if dragCleanup then dragCleanup(); dragCleanup = nil end
         pcall(function() rowMeta.row:Destroy() end)
     end
-    parentGroup:_registerElement(self, flag, title, "PriorityList", p)
     return self
 end
 

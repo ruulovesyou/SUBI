@@ -22,18 +22,6 @@ local function maskPassword(str: string): string
     return string.rep("\u{2022}", len)
 end
 
-local function splitText(str: string): { string }
-    local chars = {}
-    for _, codepoint in utf8.codes(str) do
-        table.insert(chars, utf8.char(codepoint))
-    end
-    return chars
-end
-
-local function joinText(chars: { string }): string
-    return table.concat(chars)
-end
-
 local function applyItalicFont(lbl: TextLabel)
     local ok = pcall(function()
         if typeof(Font) == "table" and (Font :: any).new and typeof(Enum) ~= "nil" then
@@ -119,7 +107,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local head = rowMeta.topRow
 
     local textBox: TextBox
-    local boxFrame: Frame
+    local boxFrame: GuiObject
     local placeholderLabel: TextLabel? = nil
     local clearBtn: TextButton? = nil
     local pwToggleBtn: TextButton? = nil
@@ -219,8 +207,10 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             registry:set(flag, snapNumber(cur + step))
         end)
     else
-        boxFrame = instance.create("Frame", {
+        boxFrame = instance.create("TextButton", {
             Name = "FieldInput",
+            Text = "",
+            AutoButtonColor = false,
             Size = UDim2.new(1, 0, 0, fieldH),
             AnchorPoint = Vector2.new(0, 0.5),
             Position = UDim2.fromScale(0, 0.5),
@@ -228,7 +218,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             BorderSizePixel = 0,
             ClipsDescendants = true,
             Parent = rowMeta.controlSlot,
-        }) :: Frame
+        }) :: TextButton
         instance.corner(boxFrame, cs.resolveRadius(resolved.radius, style.Radii.Input))
         instance.padding(boxFrame, if isMultiline then 6 else 0, 8, if isMultiline then 6 else 0, 8)
 
@@ -421,6 +411,14 @@ function input.new(parentGroup: any, props: { [string]: any }?)
         end
     end
 
+    if mode ~= "stepper" then
+        local fieldButton = boxFrame :: TextButton
+        fieldButton.MouseButton1Click:Connect(function()
+            if not instance.isInteractive(row) or not window._popover:CanInteract(row) then return end
+            pcall(function() textBox:CaptureFocus() end)
+        end)
+    end
+
     local function paintField(animated: boolean)
         if mode == "stepper" then return end
         local isLight = cs.isLightTheme(tb)
@@ -482,45 +480,9 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     if isSensitive then
         textBox:GetPropertyChangedSignal("Text"):Connect(function()
             if syncingText then return end
-            if not passwordHidden then
-                rawBuffer = textBox.Text
-                displayedBuffer = rawBuffer
-                syncPlaceholderAndClear()
-            else
-                local shownChars = splitText(textBox.Text)
-                local rawChars = splitText(rawBuffer)
-                local insertedChars = {}
-                local maskedCount = 0
-                for _, char in ipairs(shownChars) do
-                    if char == "\u{2022}" then
-                        maskedCount += 1
-                    else
-                        table.insert(insertedChars, char)
-                    end
-                end
-
-                local removedCount = math.max(0, #rawChars - maskedCount)
-                local cursor = math.clamp(textBox.CursorPosition, 1, #shownChars + 1)
-                local suffixCount = 0
-                for idx = cursor, #shownChars do
-                    if shownChars[idx] == "\u{2022}" then
-                        suffixCount += 1
-                    end
-                end
-                local startIndex = math.clamp(#rawChars - suffixCount - removedCount + 1, 1, #rawChars + 1)
-                local nextChars = {}
-                for idx = 1, startIndex - 1 do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                for _, char in ipairs(insertedChars) do
-                    table.insert(nextChars, char)
-                end
-                for idx = startIndex + removedCount, #rawChars do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                rawBuffer = joinText(nextChars)
-                setDisplayText(rawBuffer)
-            end
+            rawBuffer = textBox.Text
+            displayedBuffer = rawBuffer
+            syncPlaceholderAndClear()
         end)
     else
         textBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -562,6 +524,10 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     textBox.Focused:Connect(function()
         fieldFocused = true
         lastSubmitted = false
+        if isSensitive then
+            setDisplayText(rawBuffer)
+            pcall(function() textBox.CursorPosition = #rawBuffer + 1 end)
+        end
         paintField(true)
     end)
 
@@ -582,6 +548,10 @@ function input.new(parentGroup: any, props: { [string]: any }?)
 
     textBox.FocusLost:Connect(function(_enterPressed)
         fieldFocused = false
+        if isSensitive then
+            rawBuffer = textBox.Text
+            if passwordHidden then setDisplayText(rawBuffer) end
+        end
         paintField(true)
         if lastSubmitted then
             lastSubmitted = false

@@ -364,7 +364,8 @@ function group:CreateGrid(props: { [string]: any }?)
     return container.newGrid(self, props or {})
 end
 function group:CreateImageViewer(props: { [string]: any }?)
-    return imageViewer.new(self, props or {})
+    local p = props or {}
+    return self:_registerElement(imageViewer.new(self, p), nil, p.Title or p.title or "ImageViewer", "imageViewer", p)
 end
 function group:CreatePriorityList(props: { [string]: any }?)
     local p = props or {}

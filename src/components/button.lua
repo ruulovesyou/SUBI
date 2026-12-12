@@ -74,6 +74,7 @@ function button.new(parentGroup: any, props: { [string]: any }?)
     local focused = false
     local loading = false
     local disabled = props.Disabled == true or props.disabled == true
+    if disabled then instance.setDisabled(rowMeta.row, true) end
     local savedText = actionText
 
     local function paintButton(animated: boolean)

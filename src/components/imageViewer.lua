@@ -85,7 +85,6 @@ function imageViewer.new(parentGroup: any, props: { [string]: any }?)
     function self:IsPlaceholder(): boolean return not okAsset end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, nil, title, "ImageViewer", p)
     return self
 end
 

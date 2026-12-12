@@ -180,6 +180,19 @@ local function validateWorkspace(raw: any): { [string]: any }
         end
         ws.favorites = favs
     end
+    if typeof(raw.docks) == "table" then
+        local docks: { [string]: any } = {}
+        for panelId, dock in pairs(raw.docks) do
+            if typeof(panelId) == "string" and typeof(dock) == "table"
+                and (dock.edge == "Left" or dock.edge == "Right" or dock.edge == "Top" or dock.edge == "Bottom" or dock.edge == "Float") then
+                docks[panelId] = {
+                    edge = dock.edge,
+                    size = if typeof(dock.size) == "number" then math.clamp(math.round(dock.size), 160, 640) else 280,
+                }
+            end
+        end
+        ws.docks = docks
+    end
     return ws
 end
 
@@ -573,6 +586,13 @@ function configManager:_captureWorkspaceState(): { [string]: any }
 
     local mainPos = win._mainFrame.Position
     local mainSize = win._mainFrame.Size
+    local docks: { [string]: any } = {}
+    local panels = win._panelManager and win._panelManager._panels or {}
+    for panelId, panel in pairs(panels) do
+        if typeof(panelId) == "string" and panel and panel._getEdge then
+            docks[panelId] = { edge = panel._getEdge(), size = panel._dockSize or 280 }
+        end
+    end
     return {
         theme = win._themeName or "Original",
         customTheme = if typeof(win._customTheme) == "table" then {
@@ -591,7 +611,25 @@ function configManager:_captureWorkspaceState(): { [string]: any }
         selectedTab = selectedTab,
         categories = cats,
         favorites = favs,
+        docks = docks,
     }
+end
+
+function configManager:SetDockPreference(panelId: string, edge: string, sizePx: number?): (boolean, string?)
+    if panelId == "" or (edge ~= "Left" and edge ~= "Right" and edge ~= "Top" and edge ~= "Bottom" and edge ~= "Float") then
+        return false, "invalid_dock"
+    end
+    self._doc.workspace = self._doc.workspace or {}
+    self._doc.workspace.docks = self._doc.workspace.docks or {}
+    self._doc.workspace.docks[panelId] = {
+        edge = edge,
+        size = math.clamp(math.round(sizePx or 280), 160, 640),
+    }
+    self._dirty = true
+    if self._enabled then
+        return self:Flush()
+    end
+    return true, nil
 end
 
 function configManager:_buildActiveProfilePayload(): { [string]: any }

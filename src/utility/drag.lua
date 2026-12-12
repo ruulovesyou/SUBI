@@ -31,7 +31,7 @@ end
 function drag.makeDraggable(
     handle: GuiObject,
     target: GuiObject,
-    options: { scaleFn: (() -> number)?, canStart: (() -> boolean)?, onStart: (() -> ())?, onEnd: (() -> ())?, userInputService: UserInputService? }?
+    options: { scaleFn: (() -> number)?, canStart: (() -> boolean)?, onStart: (() -> ())?, onMove: ((Vector2) -> ())?, onEnd: (() -> ())?, userInputService: UserInputService? }?
 ): () -> ()
     local opts = options or {}
     local uis = opts.userInputService or runtime.UserInputService
@@ -57,6 +57,7 @@ function drag.makeDraggable(
         local delta = (Vector2.new(posX, posY) - dragStart) / s
         target.Position = UDim2.fromOffset(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
         drag.clampWindow(target, opts.scaleFn)
+        if opts.onMove then opts.onMove(Vector2.new(target.Position.X.Offset, target.Position.Y.Offset)) end
     end)
 
     table.insert(connections, handle.InputBegan:Connect(function(input)

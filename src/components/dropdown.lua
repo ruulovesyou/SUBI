@@ -179,6 +179,7 @@ function dropdown.openSingleMenu(
         local focusIdx = 0
 
         local function paintRows()
+            body.CanvasPosition = Vector2.new(body.CanvasPosition.X, math.max(0, body.CanvasPosition.Y))
             local cur = getValue()
             for idx, item in ipairs(visibleBtns) do
                 local isFocused = (idx == focusIdx)
@@ -207,6 +208,7 @@ function dropdown.openSingleMenu(
         end
 
         local function renderOpts()
+            body.CanvasPosition = Vector2.zero
             table.clear(visibleBtns)
             focusIdx = 0
             for _, ch in ipairs(optsHolder:GetChildren()) do
@@ -644,6 +646,7 @@ function dropdown.new(parentGroup: any, props: { [string]: any }?)
             local focusIdx = 0
 
             local function syncRows()
+                body.CanvasPosition = Vector2.new(body.CanvasPosition.X, math.max(0, body.CanvasPosition.Y))
                 local current = registry:get(flag)
                 for idx, item in ipairs(rowItems) do
                     local selected = typeof(current) == "table" and table.find(current, item.opt) ~= nil
@@ -742,6 +745,7 @@ function dropdown.new(parentGroup: any, props: { [string]: any }?)
             end
 
             local function renderOpts()
+                body.CanvasPosition = Vector2.zero
                 table.clear(rowItems)
                 focusIdx = 0
                 for _, ch in ipairs(optsHolder:GetChildren()) do

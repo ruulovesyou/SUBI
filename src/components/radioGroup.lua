@@ -111,7 +111,6 @@ function radioGroup.new(parentGroup: any, props: { [string]: any }?)
     function self:Get(): any return reg:get(flag) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "RadioGroup", p)
     return self
 end
 

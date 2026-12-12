@@ -108,7 +108,6 @@ function checkboxGroup.new(parentGroup: any, props: { [string]: any }?)
     function self:Get(): { string } return table.clone(reg:get(flag) or {}) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "CheckboxGroup", p)
     return self
 end
 

@@ -84,6 +84,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     end
 
     local function renderSuggestions()
+        if not win._popover:CanInteract(rowMeta.row) then return end
         for _, child in ipairs(suggestionsList:GetChildren()) do
             if child:IsA("GuiObject") then child:Destroy() end
         end
@@ -165,7 +166,6 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     function self:GetSuggestions(q: string): { string } return querySuggestions(q) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "Autocomplete", p)
     return self
 end
 

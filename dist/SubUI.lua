@@ -106,6 +106,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     end
 
     local function renderSuggestions()
+        if not win._popover:CanInteract(rowMeta.row) then return end
         for _, child in ipairs(suggestionsList:GetChildren()) do
             if child:IsA("GuiObject") then child:Destroy() end
         end
@@ -187,7 +188,6 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     function self:GetSuggestions(q: string): { string } return querySuggestions(q) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "Autocomplete", p)
     return self
 end
 
@@ -272,6 +272,7 @@ function button.new(parentGroup: any, props: { [string]: any }?)
     local focused = false
     local loading = false
     local disabled = props.Disabled == true or props.disabled == true
+    if disabled then instance.setDisabled(rowMeta.row, true) end
     local savedText = actionText
 
     local function paintButton(animated: boolean)
@@ -705,7 +706,6 @@ function checkboxGroup.new(parentGroup: any, props: { [string]: any }?)
     function self:Get(): { string } return table.clone(reg:get(flag) or {}) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "CheckboxGroup", p)
     return self
 end
 
@@ -3098,6 +3098,7 @@ function dropdown.openSingleMenu(
         local focusIdx = 0
 
         local function paintRows()
+            body.CanvasPosition = Vector2.new(body.CanvasPosition.X, math.max(0, body.CanvasPosition.Y))
             local cur = getValue()
             for idx, item in ipairs(visibleBtns) do
                 local isFocused = (idx == focusIdx)
@@ -3126,6 +3127,7 @@ function dropdown.openSingleMenu(
         end
 
         local function renderOpts()
+            body.CanvasPosition = Vector2.zero
             table.clear(visibleBtns)
             focusIdx = 0
             for _, ch in ipairs(optsHolder:GetChildren()) do
@@ -3563,6 +3565,7 @@ function dropdown.new(parentGroup: any, props: { [string]: any }?)
             local focusIdx = 0
 
             local function syncRows()
+                body.CanvasPosition = Vector2.new(body.CanvasPosition.X, math.max(0, body.CanvasPosition.Y))
                 local current = registry:get(flag)
                 for idx, item in ipairs(rowItems) do
                     local selected = typeof(current) == "table" and table.find(current, item.opt) ~= nil
@@ -3661,6 +3664,7 @@ function dropdown.new(parentGroup: any, props: { [string]: any }?)
             end
 
             local function renderOpts()
+                body.CanvasPosition = Vector2.zero
                 table.clear(rowItems)
                 focusIdx = 0
                 for _, ch in ipairs(optsHolder:GetChildren()) do
@@ -4804,7 +4808,8 @@ function group:CreateGrid(props: { [string]: any }?)
     return container.newGrid(self, props or {})
 end
 function group:CreateImageViewer(props: { [string]: any }?)
-    return imageViewer.new(self, props or {})
+    local p = props or {}
+    return self:_registerElement(imageViewer.new(self, p), nil, p.Title or p.title or "ImageViewer", "imageViewer", p)
 end
 function group:CreatePriorityList(props: { [string]: any }?)
     local p = props or {}
@@ -5033,7 +5038,6 @@ function imageViewer.new(parentGroup: any, props: { [string]: any }?)
     function self:IsPlaceholder(): boolean return not okAsset end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, nil, title, "ImageViewer", p)
     return self
 end
 
@@ -5064,18 +5068,6 @@ local function maskPassword(str: string): string
         return ""
     end
     return string.rep("\u{2022}", len)
-end
-
-local function splitText(str: string): { string }
-    local chars = {}
-    for _, codepoint in utf8.codes(str) do
-        table.insert(chars, utf8.char(codepoint))
-    end
-    return chars
-end
-
-local function joinText(chars: { string }): string
-    return table.concat(chars)
 end
 
 local function applyItalicFont(lbl: TextLabel)
@@ -5163,7 +5155,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local head = rowMeta.topRow
 
     local textBox: TextBox
-    local boxFrame: Frame
+    local boxFrame: GuiObject
     local placeholderLabel: TextLabel? = nil
     local clearBtn: TextButton? = nil
     local pwToggleBtn: TextButton? = nil
@@ -5263,8 +5255,10 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             registry:set(flag, snapNumber(cur + step))
         end)
     else
-        boxFrame = instance.create("Frame", {
+        boxFrame = instance.create("TextButton", {
             Name = "FieldInput",
+            Text = "",
+            AutoButtonColor = false,
             Size = UDim2.new(1, 0, 0, fieldH),
             AnchorPoint = Vector2.new(0, 0.5),
             Position = UDim2.fromScale(0, 0.5),
@@ -5272,7 +5266,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             BorderSizePixel = 0,
             ClipsDescendants = true,
             Parent = rowMeta.controlSlot,
-        }) :: Frame
+        }) :: TextButton
         instance.corner(boxFrame, cs.resolveRadius(resolved.radius, style.Radii.Input))
         instance.padding(boxFrame, if isMultiline then 6 else 0, 8, if isMultiline then 6 else 0, 8)
 
@@ -5465,6 +5459,14 @@ function input.new(parentGroup: any, props: { [string]: any }?)
         end
     end
 
+    if mode ~= "stepper" then
+        local fieldButton = boxFrame :: TextButton
+        fieldButton.MouseButton1Click:Connect(function()
+            if not instance.isInteractive(row) or not window._popover:CanInteract(row) then return end
+            pcall(function() textBox:CaptureFocus() end)
+        end)
+    end
+
     local function paintField(animated: boolean)
         if mode == "stepper" then return end
         local isLight = cs.isLightTheme(tb)
@@ -5526,45 +5528,9 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     if isSensitive then
         textBox:GetPropertyChangedSignal("Text"):Connect(function()
             if syncingText then return end
-            if not passwordHidden then
-                rawBuffer = textBox.Text
-                displayedBuffer = rawBuffer
-                syncPlaceholderAndClear()
-            else
-                local shownChars = splitText(textBox.Text)
-                local rawChars = splitText(rawBuffer)
-                local insertedChars = {}
-                local maskedCount = 0
-                for _, char in ipairs(shownChars) do
-                    if char == "\u{2022}" then
-                        maskedCount += 1
-                    else
-                        table.insert(insertedChars, char)
-                    end
-                end
-
-                local removedCount = math.max(0, #rawChars - maskedCount)
-                local cursor = math.clamp(textBox.CursorPosition, 1, #shownChars + 1)
-                local suffixCount = 0
-                for idx = cursor, #shownChars do
-                    if shownChars[idx] == "\u{2022}" then
-                        suffixCount += 1
-                    end
-                end
-                local startIndex = math.clamp(#rawChars - suffixCount - removedCount + 1, 1, #rawChars + 1)
-                local nextChars = {}
-                for idx = 1, startIndex - 1 do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                for _, char in ipairs(insertedChars) do
-                    table.insert(nextChars, char)
-                end
-                for idx = startIndex + removedCount, #rawChars do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                rawBuffer = joinText(nextChars)
-                setDisplayText(rawBuffer)
-            end
+            rawBuffer = textBox.Text
+            displayedBuffer = rawBuffer
+            syncPlaceholderAndClear()
         end)
     else
         textBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -5606,6 +5572,10 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     textBox.Focused:Connect(function()
         fieldFocused = true
         lastSubmitted = false
+        if isSensitive then
+            setDisplayText(rawBuffer)
+            pcall(function() textBox.CursorPosition = #rawBuffer + 1 end)
+        end
         paintField(true)
     end)
 
@@ -5626,6 +5596,10 @@ function input.new(parentGroup: any, props: { [string]: any }?)
 
     textBox.FocusLost:Connect(function(_enterPressed)
         fieldFocused = false
+        if isSensitive then
+            rawBuffer = textBox.Text
+            if passwordHidden then setDisplayText(rawBuffer) end
+        end
         paintField(true)
         if lastSubmitted then
             lastSubmitted = false
@@ -7239,13 +7213,14 @@ function popover:_syncInput(active: boolean)
     if not win or not win._gui or not win._gui.Parent then return end
     -- O(1) / O(stack depth) hierarchical Interactable gating without GetDescendants()
     pcall(function()
-        if win._mainFrame then
-            (win._mainFrame :: any).Interactable = not active
-        end
         local stackCount = #self._stack
         local modalOpen = self._activeModal ~= nil
         local dialogOpen = (self._dialogMask and self._dialogMask.Visible == true) or modalOpen
         local menuOpen = self._menu and self._menu.Visible == true
+        if win._mainFrame then
+            local blockMainFrame = (stackCount > 0) or (#self._closing > 0) or dialogOpen or menuOpen
+            (win._mainFrame :: any).Interactable = not blockMainFrame
+        end
         for i, entry in ipairs(self._stack) do
             if entry.panel and entry.panel.Parent then
                 (entry.panel :: any).Interactable = (not dialogOpen) and (not menuOpen) and (i == stackCount)
@@ -7455,6 +7430,7 @@ function popover:CloseContextMenu(animated: boolean?)
 end
 
 function popover:Close()
+    local onOutside = self._externalOnOutside
     self._token += 1
     if self._activeModal then
         self._activeModal:Destroy()
@@ -7479,6 +7455,7 @@ function popover:Close()
     self._externalOnOutside = nil
     self._zCursor = 62
     self:_refreshDimmer()
+    if onOutside then pcall(onOutside) end
 end
 
 function popover:IsOpen(kind: string, anchor: GuiObject?): boolean
@@ -8779,7 +8756,6 @@ function popover:Destroy()
     end
     table.clear(self._boundsConns)
     if self._menu then motionEngine.cancel(self._menu) end
-    if self._dialogCard then motionEngine.cancel(self._dialogCard) end
     for _, entry in ipairs(self._stack) do
         if entry.panel then motionEngine.cancel(entry.panel) end
     end
@@ -8925,13 +8901,20 @@ function priorityList.new(parentGroup: any, props: { [string]: any }?)
                     end
                     dragCleanup = stopDrag
 
+                    local rowMidpoints: { [string]: number } = {}
+                    for _, child in ipairs(listFrame:GetChildren()) do
+                        if child:IsA("GuiObject") then
+                            rowMidpoints[child.Name] = child.AbsolutePosition.Y + child.AbsoluteSize.Y * 0.5
+                        end
+                    end
+
                     local function updatePreview(pointerY: number)
                         local currentIndex = table.find(preview, id)
                         if not currentIndex then return end
                         local targetIndex = 1
                         for _, child in ipairs(listFrame:GetChildren()) do
                             if child:IsA("GuiObject") and child ~= itemRow then
-                                local center = child.AbsolutePosition.Y + child.AbsoluteSize.Y * 0.5
+                                local center = rowMidpoints[child.Name] or (child.AbsolutePosition.Y + child.AbsoluteSize.Y * 0.5)
                                 if pointerY > center then targetIndex += 1 end
                             end
                         end
@@ -8990,7 +8973,6 @@ function priorityList.new(parentGroup: any, props: { [string]: any }?)
         if dragCleanup then dragCleanup(); dragCleanup = nil end
         pcall(function() rowMeta.row:Destroy() end)
     end
-    parentGroup:_registerElement(self, flag, title, "PriorityList", p)
     return self
 end
 
@@ -9112,7 +9094,6 @@ function radioGroup.new(parentGroup: any, props: { [string]: any }?)
     function self:Get(): any return reg:get(flag) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "RadioGroup", p)
     return self
 end
 
@@ -9277,6 +9258,15 @@ function searchPortal.attach(win: any, initScope: any)
 
     local function highlightSearchSlot(idx: number)
         activeSearchIdx = idx
+        local rowTop = (idx - 1) * 40
+        local rowBottom = rowTop + 38
+        local viewH = math.max(38, searchPop.AbsoluteSize.Y - 16)
+        local scrollY = searchPop.CanvasPosition.Y
+        if rowTop < scrollY then
+            searchPop.CanvasPosition = Vector2.new(searchPop.CanvasPosition.X, rowTop)
+        elseif rowBottom > scrollY + viewH then
+            searchPop.CanvasPosition = Vector2.new(searchPop.CanvasPosition.X, rowBottom - viewH)
+        end
         for i = 1, MAX_SEARCH_SLOTS do
             local slot = searchPool[i]
             if slot.btn.Visible then
@@ -9316,23 +9306,26 @@ function searchPortal.attach(win: any, initScope: any)
             entry.tab:Select()
             return
         end
-        entry.group:SetFolded(false)
+        if entry.group then entry.group:SetFolded(false) end
         if entry.tab._category then
             win:_expandCategory(entry.tab._category)
         end
         entry.tab:Select()
         if entry.row and entry.row.Parent then
-            local page = entry.tab._page
-            if page then
-                local relY = (entry.row.AbsolutePosition.Y - page.AbsolutePosition.Y) / math.max(0.5, win._scale)
-                page.CanvasPosition = Vector2.new(0, math.max(0, page.CanvasPosition.Y + relY - 80))
-            end
-            local hl = instance.stroke(entry.row, tb:get("accent"), 1.5, 0)
-            runtime.tween(hl, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                Transparency = 1,
-            }, win._animations)
-            initScope:delay(1.25, function()
-                if hl and hl.Parent then hl:Destroy() end
+            task.defer(function()
+                if not entry.row or not entry.row.Parent then return end
+                local page = entry.tab._page
+                if page then
+                    local relY = (entry.row.AbsolutePosition.Y - page.AbsolutePosition.Y) / math.max(0.5, win._scale)
+                    page.CanvasPosition = Vector2.new(0, math.max(0, page.CanvasPosition.Y + relY - 80))
+                end
+                local hl = instance.stroke(entry.row, tb:get("accent"), 1.5, 0)
+                runtime.tween(hl, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Transparency = 1,
+                }, win._animations)
+                initScope:delay(1.25, function()
+                    if hl and hl.Parent then hl:Destroy() end
+                end)
             end)
         end
     end
@@ -9422,7 +9415,7 @@ function searchPortal.attach(win: any, initScope: any)
             highlightSearchSlot(slotIdx)
         end)
 
-        resBtn.MouseButton1Click:Connect(function()
+        resBtn.MouseButton1Down:Connect(function()
             activateSearchEntry(slot.targetEntry)
         end)
     end
@@ -9456,6 +9449,12 @@ function searchPortal.attach(win: any, initScope: any)
         local totalMatches = 0
 
         if q == "" then
+            for i = #win._recentSearches, 1, -1 do
+                local entry = win._recentSearches[i]
+                local alive = entry and ((entry.kind == "tab" and entry.tab and entry.tab._page and entry.tab._page.Parent)
+                    or (entry.row and entry.row.Parent))
+                if not alive then table.remove(win._recentSearches, i) end
+            end
             if showRecentsOnEmpty and #win._recentSearches > 0 then
                 for _, entry in ipairs(win._recentSearches) do
                     totalMatches += 1
@@ -9569,11 +9568,9 @@ function searchPortal.attach(win: any, initScope: any)
                 return
             end
         end
-        initScope:delay(0.15, function()
-            if not win._destroyed and searchBox.Parent and not searchBox:IsFocused() then
-                setSearchVisible(false)
-            end
-        end)
+        if not win._destroyed and searchBox.Parent and not searchBox:IsFocused() then
+            setSearchVisible(false)
+        end
     end)
 
     return {
@@ -18030,6 +18027,19 @@ local function validateWorkspace(raw: any): { [string]: any }
         end
         ws.favorites = favs
     end
+    if typeof(raw.docks) == "table" then
+        local docks: { [string]: any } = {}
+        for panelId, dock in pairs(raw.docks) do
+            if typeof(panelId) == "string" and typeof(dock) == "table"
+                and (dock.edge == "Left" or dock.edge == "Right" or dock.edge == "Top" or dock.edge == "Bottom" or dock.edge == "Float") then
+                docks[panelId] = {
+                    edge = dock.edge,
+                    size = if typeof(dock.size) == "number" then math.clamp(math.round(dock.size), 160, 640) else 280,
+                }
+            end
+        end
+        ws.docks = docks
+    end
     return ws
 end
 
@@ -18423,6 +18433,13 @@ function configManager:_captureWorkspaceState(): { [string]: any }
 
     local mainPos = win._mainFrame.Position
     local mainSize = win._mainFrame.Size
+    local docks: { [string]: any } = {}
+    local panels = win._panelManager and win._panelManager._panels or {}
+    for panelId, panel in pairs(panels) do
+        if typeof(panelId) == "string" and panel and panel._getEdge then
+            docks[panelId] = { edge = panel._getEdge(), size = panel._dockSize or 280 }
+        end
+    end
     return {
         theme = win._themeName or "Original",
         customTheme = if typeof(win._customTheme) == "table" then {
@@ -18441,7 +18458,25 @@ function configManager:_captureWorkspaceState(): { [string]: any }
         selectedTab = selectedTab,
         categories = cats,
         favorites = favs,
+        docks = docks,
     }
+end
+
+function configManager:SetDockPreference(panelId: string, edge: string, sizePx: number?): (boolean, string?)
+    if panelId == "" or (edge ~= "Left" and edge ~= "Right" and edge ~= "Top" and edge ~= "Bottom" and edge ~= "Float") then
+        return false, "invalid_dock"
+    end
+    self._doc.workspace = self._doc.workspace or {}
+    self._doc.workspace.docks = self._doc.workspace.docks or {}
+    self._doc.workspace.docks[panelId] = {
+        edge = edge,
+        size = math.clamp(math.round(sizePx or 280), 160, 640),
+    }
+    self._dirty = true
+    if self._enabled then
+        return self:Flush()
+    end
+    return true, nil
 end
 
 function configManager:_buildActiveProfilePayload(): { [string]: any }
@@ -19076,7 +19111,7 @@ end
 function drag.makeDraggable(
     handle: GuiObject,
     target: GuiObject,
-    options: { scaleFn: (() -> number)?, canStart: (() -> boolean)?, onStart: (() -> ())?, onEnd: (() -> ())?, userInputService: UserInputService? }?
+    options: { scaleFn: (() -> number)?, canStart: (() -> boolean)?, onStart: (() -> ())?, onMove: ((Vector2) -> ())?, onEnd: (() -> ())?, userInputService: UserInputService? }?
 ): () -> ()
     local opts = options or {}
     local uis = opts.userInputService or runtime.UserInputService
@@ -19102,6 +19137,7 @@ function drag.makeDraggable(
         local delta = (Vector2.new(posX, posY) - dragStart) / s
         target.Position = UDim2.fromOffset(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
         drag.clampWindow(target, opts.scaleFn)
+        if opts.onMove then opts.onMove(Vector2.new(target.Position.X.Offset, target.Position.Y.Offset)) end
     end)
 
     table.insert(connections, handle.InputBegan:Connect(function(input)
