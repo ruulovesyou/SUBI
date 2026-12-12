@@ -111,6 +111,15 @@ inputGroup:CreateInput({
     Persist = false,
     Callback = callback("Sensitive input"),
 })
+inputGroup:CreateInput({
+    Flag = "multilineInput",
+    Title = "Multiline input",
+    Multiline = true,
+    Placeholder = "Type multiple lines; Ctrl+Enter submits",
+    Default = "Line one\nLine two",
+    Validate = function(value) return #value <= 240, "Keep the note under 240 characters" end,
+    Callback = callback("Multiline input"),
+})
 local slider = inputGroup:CreateSlider({
     Flag = "volume",
     Title = "Slider",

@@ -901,6 +901,10 @@ function window.new(framework: any, props: { [string]: any }?)
 
         self:_trackConnection(runtime.UserInputService.InputBegan:Connect(function(input, gp)
             local uis = runtime.UserInputService
+            local focusedTextBox = if uis.GetFocusedTextBox then uis:GetFocusedTextBox() else nil
+            if focusedTextBox and focusedTextBox ~= searchBox then
+                return
+            end
             if input.UserInputType == Enum.UserInputType.Keyboard then
                 local ctrlHeld = uis:IsKeyDown(Enum.KeyCode.LeftControl) or uis:IsKeyDown(Enum.KeyCode.RightControl)
                 if ctrlHeld and input.KeyCode == Enum.KeyCode.K and self._mainFrame.Visible and not self._capturingKey and popMgr:CanInteract(searchBox) then
@@ -921,6 +925,10 @@ function window.new(framework: any, props: { [string]: any }?)
             end
         end))
         self:_trackConnection(runtime.UserInputService.InputEnded:Connect(function(input)
+            local focusedTextBox = if runtime.UserInputService.GetFocusedTextBox then runtime.UserInputService:GetFocusedTextBox() else nil
+            if focusedTextBox then
+                return
+            end
             local keyName = resolveInputToken(input)
             if keyName and not self._capturingKey and self._keybinds then
                 for _, kb in ipairs(self._keybinds) do
@@ -1283,9 +1291,21 @@ function window:_registerControlRow(row: Frame, flag: string?, label: string, gr
     end
 end
 
+local function releaseFocusedTextBoxWithin(target: Instance)
+    local uis = runtime.UserInputService
+    if not uis or not uis.GetFocusedTextBox then return end
+    local focused = uis:GetFocusedTextBox()
+    if focused and focused:IsDescendantOf(target) then
+        pcall(function() focused:ReleaseFocus() end)
+    end
+end
+
 function window:SetControlVisible(flag: string, visible: boolean)
     local entry = self._entriesByFlag[flag]
     if not entry or not entry.row then return end
+    if not visible then
+        releaseFocusedTextBoxWithin(entry.row)
+    end
     entry._visibleOverride = visible
     entry._visibilityToken = (entry._visibilityToken or 0) + 1
     runtime.cancelTweens(entry.row, { Size = true })
@@ -1302,6 +1322,7 @@ function window:SetControlDisabled(flag: string, disabled: boolean, entryOverrid
     local tb = self._themeBinder
     instance.setDisabled(entry.row, disabled)
     if disabled then
+        releaseFocusedTextBoxWithin(entry.row)
         if not entry._disabledOverlay then
             local blocker = instance.create("TextButton", {
                 Name = "DisabledOverlay",

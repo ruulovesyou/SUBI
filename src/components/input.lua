@@ -22,6 +22,18 @@ local function maskPassword(str: string): string
     return string.rep("\u{2022}", len)
 end
 
+local function splitText(str: string): { string }
+    local chars = {}
+    for _, codepoint in utf8.codes(str) do
+        table.insert(chars, utf8.char(codepoint))
+    end
+    return chars
+end
+
+local function joinText(chars: { string }): string
+    return table.concat(chars)
+end
+
 local function applyItalicFont(lbl: TextLabel)
     local ok = pcall(function()
         if typeof(Font) == "table" and (Font :: any).new and typeof(Enum) ~= "nil" then
@@ -56,7 +68,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local hasDesc = (not cs.isNone(resolved.desc)) and typeof(descText) == "string" and descText ~= ""
     local validator = props.Validate or props.validate
     local explicitPersist = if props.Persist ~= nil then props.Persist elseif props.persist ~= nil then props.persist else nil
-    local shouldPersist = if isSensitive then false elseif isNumeric then (explicitPersist ~= false) else (explicitPersist == true)
+    local shouldPersist = (not isSensitive) and explicitPersist ~= false
     local settingsSpec = props.Settings or props.settings or props.SubSettings or props.subSettings
     local hasSettings = (settingsSpec ~= nil and settingsSpec ~= false) and not (parentGroup._isSettingsPopup == true or props.HideAccessories == true)
     local tweenInfo = cs.makeTweenInfo(resolved)
@@ -124,6 +136,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local showClear = (not isNumeric) and (not cs.isNone(resolved.clear))
     local passwordHidden = isSensitive
     local rawBuffer = tostring(registry:get(flag) or "")
+    local displayedBuffer = if passwordHidden then maskPassword(rawBuffer) else rawBuffer
     local syncingText = false
     local fieldHovered = false
     local fieldFocused = false
@@ -425,7 +438,8 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local function setDisplayText(valStr: string)
         syncingText = true
         rawBuffer = valStr
-        textBox.Text = if passwordHidden then maskPassword(valStr) else valStr
+        displayedBuffer = if passwordHidden then maskPassword(valStr) else valStr
+        textBox.Text = displayedBuffer
         syncingText = false
         syncPlaceholderAndClear()
     end
@@ -470,18 +484,41 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             if syncingText then return end
             if not passwordHidden then
                 rawBuffer = textBox.Text
+                displayedBuffer = rawBuffer
                 syncPlaceholderAndClear()
             else
-                -- Keep real buffer in sync while displaying bullets
-                local shown = textBox.Text
-                local shownLen = utf8.len(shown) or #shown
-                local oldLen = utf8.len(rawBuffer) or #rawBuffer
-                if shownLen < oldLen then
-                    rawBuffer = rawBuffer:sub(1, math.max(0, #rawBuffer - (oldLen - shownLen)))
-                elseif shownLen > oldLen then
-                    local added = shown:gsub("\u{2022}", "")
-                    rawBuffer = rawBuffer .. added
+                local shownChars = splitText(textBox.Text)
+                local rawChars = splitText(rawBuffer)
+                local insertedChars = {}
+                local maskedCount = 0
+                for _, char in ipairs(shownChars) do
+                    if char == "\u{2022}" then
+                        maskedCount += 1
+                    else
+                        table.insert(insertedChars, char)
+                    end
                 end
+
+                local removedCount = math.max(0, #rawChars - maskedCount)
+                local cursor = math.clamp(textBox.CursorPosition, 1, #shownChars + 1)
+                local suffixCount = 0
+                for idx = cursor, #shownChars do
+                    if shownChars[idx] == "\u{2022}" then
+                        suffixCount += 1
+                    end
+                end
+                local startIndex = math.clamp(#rawChars - suffixCount - removedCount + 1, 1, #rawChars + 1)
+                local nextChars = {}
+                for idx = 1, startIndex - 1 do
+                    table.insert(nextChars, rawChars[idx])
+                end
+                for _, char in ipairs(insertedChars) do
+                    table.insert(nextChars, char)
+                end
+                for idx = startIndex + removedCount, #rawChars do
+                    table.insert(nextChars, rawChars[idx])
+                end
+                rawBuffer = joinText(nextChars)
                 setDisplayText(rawBuffer)
             end
         end)
