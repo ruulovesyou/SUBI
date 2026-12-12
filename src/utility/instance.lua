@@ -102,6 +102,14 @@ end
 function instance.create(className: string, props: { [string]: any }?, children: { Instance }?): Instance
     local inst = Instance.new(className)
     if inst:IsA("GuiObject") then inst.BorderSizePixel = 0 end
+    if inst:IsA("TextBox") then
+        if not props or props.Active == nil then
+            inst.Active = true
+        end
+        if not props or props.TextEditable == nil then
+            inst.TextEditable = true
+        end
+    end
     local deferredParent: Instance? = nil
     local effectiveProps = if props then security.sanitizeCreateProps(className, props, props.Parent) else nil
 

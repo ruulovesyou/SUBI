@@ -258,6 +258,10 @@ end
 
 function focusNavigator:HandleInput(inp: any): boolean
     if not inp then return false end
+    local focusedTextBox = runtime.UserInputService and runtime.UserInputService:GetFocusedTextBox()
+    if focusedTextBox then
+        return false
+    end
     local kc = inp.KeyCode
     local kcName = if kc then kc.Name else ""
     if kcName == "Tab" or kcName == "Down" or kcName == "DPadDown" or kcName == "Right" or kcName == "DPadRight" then

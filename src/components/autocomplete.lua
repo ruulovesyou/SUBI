@@ -29,6 +29,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         Text = tostring(reg:get(flag) or ""),
         PlaceholderText = tostring(p.Placeholder or "Type to search..."),
         TextSize = 12,
+        ZIndex = 2,
         ClearTextOnFocus = false,
         BorderSizePixel = 0,
         Parent = rowMeta.controlSlot,
@@ -43,6 +44,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = tb:get("pop"),
         BorderSizePixel = 0,
+        ZIndex = 3,
         Visible = false,
         Parent = rowMeta.bottomRow,
     }) :: Frame
@@ -111,6 +113,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
                 BackgroundTransparency = 1,
                 Size = UDim2.new(1, 0, 0, 26),
                 LayoutOrder = index,
+                ZIndex = 4,
                 Parent = suggestionsList,
             }) :: TextButton
             instance.corner(option, 4)

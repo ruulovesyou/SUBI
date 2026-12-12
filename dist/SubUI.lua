@@ -51,6 +51,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         Text = tostring(reg:get(flag) or ""),
         PlaceholderText = tostring(p.Placeholder or "Type to search..."),
         TextSize = 12,
+        ZIndex = 2,
         ClearTextOnFocus = false,
         BorderSizePixel = 0,
         Parent = rowMeta.controlSlot,
@@ -65,6 +66,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = tb:get("pop"),
         BorderSizePixel = 0,
+        ZIndex = 3,
         Visible = false,
         Parent = rowMeta.bottomRow,
     }) :: Frame
@@ -133,6 +135,7 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
                 BackgroundTransparency = 1,
                 Size = UDim2.new(1, 0, 0, 26),
                 LayoutOrder = index,
+                ZIndex = 4,
                 Parent = suggestionsList,
             }) :: TextButton
             instance.corner(option, 4)
@@ -5063,6 +5066,18 @@ local function maskPassword(str: string): string
     return string.rep("\u{2022}", len)
 end
 
+local function splitText(str: string): { string }
+    local chars = {}
+    for _, codepoint in utf8.codes(str) do
+        table.insert(chars, utf8.char(codepoint))
+    end
+    return chars
+end
+
+local function joinText(chars: { string }): string
+    return table.concat(chars)
+end
+
 local function applyItalicFont(lbl: TextLabel)
     local ok = pcall(function()
         if typeof(Font) == "table" and (Font :: any).new and typeof(Enum) ~= "nil" then
@@ -5097,7 +5112,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local hasDesc = (not cs.isNone(resolved.desc)) and typeof(descText) == "string" and descText ~= ""
     local validator = props.Validate or props.validate
     local explicitPersist = if props.Persist ~= nil then props.Persist elseif props.persist ~= nil then props.persist else nil
-    local shouldPersist = if isSensitive then false elseif isNumeric then (explicitPersist ~= false) else (explicitPersist == true)
+    local shouldPersist = (not isSensitive) and explicitPersist ~= false
     local settingsSpec = props.Settings or props.settings or props.SubSettings or props.subSettings
     local hasSettings = (settingsSpec ~= nil and settingsSpec ~= false) and not (parentGroup._isSettingsPopup == true or props.HideAccessories == true)
     local tweenInfo = cs.makeTweenInfo(resolved)
@@ -5165,6 +5180,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local showClear = (not isNumeric) and (not cs.isNone(resolved.clear))
     local passwordHidden = isSensitive
     local rawBuffer = tostring(registry:get(flag) or "")
+    local displayedBuffer = if passwordHidden then maskPassword(rawBuffer) else rawBuffer
     local syncingText = false
     local fieldHovered = false
     local fieldFocused = false
@@ -5462,7 +5478,8 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local function setDisplayText(valStr: string)
         syncingText = true
         rawBuffer = valStr
-        textBox.Text = if passwordHidden then maskPassword(valStr) else valStr
+        displayedBuffer = if passwordHidden then maskPassword(valStr) else valStr
+        textBox.Text = displayedBuffer
         syncingText = false
         syncPlaceholderAndClear()
     end
@@ -5507,18 +5524,41 @@ function input.new(parentGroup: any, props: { [string]: any }?)
             if syncingText then return end
             if not passwordHidden then
                 rawBuffer = textBox.Text
+                displayedBuffer = rawBuffer
                 syncPlaceholderAndClear()
             else
-                -- Keep real buffer in sync while displaying bullets
-                local shown = textBox.Text
-                local shownLen = utf8.len(shown) or #shown
-                local oldLen = utf8.len(rawBuffer) or #rawBuffer
-                if shownLen < oldLen then
-                    rawBuffer = rawBuffer:sub(1, math.max(0, #rawBuffer - (oldLen - shownLen)))
-                elseif shownLen > oldLen then
-                    local added = shown:gsub("\u{2022}", "")
-                    rawBuffer = rawBuffer .. added
+                local shownChars = splitText(textBox.Text)
+                local rawChars = splitText(rawBuffer)
+                local insertedChars = {}
+                local maskedCount = 0
+                for _, char in ipairs(shownChars) do
+                    if char == "\u{2022}" then
+                        maskedCount += 1
+                    else
+                        table.insert(insertedChars, char)
+                    end
                 end
+
+                local removedCount = math.max(0, #rawChars - maskedCount)
+                local cursor = math.clamp(textBox.CursorPosition, 1, #shownChars + 1)
+                local suffixCount = 0
+                for idx = cursor, #shownChars do
+                    if shownChars[idx] == "\u{2022}" then
+                        suffixCount += 1
+                    end
+                end
+                local startIndex = math.clamp(#rawChars - suffixCount - removedCount + 1, 1, #rawChars + 1)
+                local nextChars = {}
+                for idx = 1, startIndex - 1 do
+                    table.insert(nextChars, rawChars[idx])
+                end
+                for _, char in ipairs(insertedChars) do
+                    table.insert(nextChars, char)
+                end
+                for idx = startIndex + removedCount, #rawChars do
+                    table.insert(nextChars, rawChars[idx])
+                end
+                rawBuffer = joinText(nextChars)
                 setDisplayText(rawBuffer)
             end
         end)
@@ -14304,6 +14344,10 @@ function window.new(framework: any, props: { [string]: any }?)
 
         self:_trackConnection(runtime.UserInputService.InputBegan:Connect(function(input, gp)
             local uis = runtime.UserInputService
+            local focusedTextBox = if uis.GetFocusedTextBox then uis:GetFocusedTextBox() else nil
+            if focusedTextBox and focusedTextBox ~= searchBox then
+                return
+            end
             if input.UserInputType == Enum.UserInputType.Keyboard then
                 local ctrlHeld = uis:IsKeyDown(Enum.KeyCode.LeftControl) or uis:IsKeyDown(Enum.KeyCode.RightControl)
                 if ctrlHeld and input.KeyCode == Enum.KeyCode.K and self._mainFrame.Visible and not self._capturingKey and popMgr:CanInteract(searchBox) then
@@ -14324,6 +14368,10 @@ function window.new(framework: any, props: { [string]: any }?)
             end
         end))
         self:_trackConnection(runtime.UserInputService.InputEnded:Connect(function(input)
+            local focusedTextBox = if runtime.UserInputService.GetFocusedTextBox then runtime.UserInputService:GetFocusedTextBox() else nil
+            if focusedTextBox then
+                return
+            end
             local keyName = resolveInputToken(input)
             if keyName and not self._capturingKey and self._keybinds then
                 for _, kb in ipairs(self._keybinds) do
@@ -14686,9 +14734,21 @@ function window:_registerControlRow(row: Frame, flag: string?, label: string, gr
     end
 end
 
+local function releaseFocusedTextBoxWithin(target: Instance)
+    local uis = runtime.UserInputService
+    if not uis or not uis.GetFocusedTextBox then return end
+    local focused = uis:GetFocusedTextBox()
+    if focused and focused:IsDescendantOf(target) then
+        pcall(function() focused:ReleaseFocus() end)
+    end
+end
+
 function window:SetControlVisible(flag: string, visible: boolean)
     local entry = self._entriesByFlag[flag]
     if not entry or not entry.row then return end
+    if not visible then
+        releaseFocusedTextBoxWithin(entry.row)
+    end
     entry._visibleOverride = visible
     entry._visibilityToken = (entry._visibilityToken or 0) + 1
     runtime.cancelTweens(entry.row, { Size = true })
@@ -14705,6 +14765,7 @@ function window:SetControlDisabled(flag: string, disabled: boolean, entryOverrid
     local tb = self._themeBinder
     instance.setDisabled(entry.row, disabled)
     if disabled then
+        releaseFocusedTextBoxWithin(entry.row)
         if not entry._disabledOverlay then
             local blocker = instance.create("TextButton", {
                 Name = "DisabledOverlay",
@@ -19414,6 +19475,10 @@ end
 
 function focusNavigator:HandleInput(inp: any): boolean
     if not inp then return false end
+    local focusedTextBox = runtime.UserInputService and runtime.UserInputService:GetFocusedTextBox()
+    if focusedTextBox then
+        return false
+    end
     local kc = inp.KeyCode
     local kcName = if kc then kc.Name else ""
     if kcName == "Tab" or kcName == "Down" or kcName == "DPadDown" or kcName == "Right" or kcName == "DPadRight" then
@@ -21912,6 +21977,14 @@ end
 function instance.create(className: string, props: { [string]: any }?, children: { Instance }?): Instance
     local inst = Instance.new(className)
     if inst:IsA("GuiObject") then inst.BorderSizePixel = 0 end
+    if inst:IsA("TextBox") then
+        if not props or props.Active == nil then
+            inst.Active = true
+        end
+        if not props or props.TextEditable == nil then
+            inst.TextEditable = true
+        end
+    end
     local deferredParent: Instance? = nil
     local effectiveProps = if props then security.sanitizeCreateProps(className, props, props.Parent) else nil
 
