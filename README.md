@@ -4,7 +4,7 @@ SubUI v2 is a modular Roblox/Luau UI library with configuration persistence, the
 
 ## Quick start
 
-Use the source tree as a ModuleScript hierarchy or require the generated dist/SubUI.lua bundle. The minimal flow is to require SubUI, call CreateWindow, create a tab and add a flagged control.
+SubUI is an executor-based library. Use the generated dist/SubUI.lua bundle with loadstring, or use the loader at the top of example.lua, which tries a local bundle before fetching GitHub. The source tree stays modular for development and is not a Roblox Studio ModuleScript package.
 
 See docs/GETTING_STARTED.md, docs/API.md, and docs/COMPONENTS.md.
 

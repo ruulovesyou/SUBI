@@ -7,7 +7,8 @@
 - Source and generated bundle compile with the repository Luau compiler.
 - The build is deterministic when run twice.
 - No external dependency was installed.
+- Distribution and example contain no require(script...) dependency.
 
 ## Unverified
 
-Roblox-hosted interaction, rendering, input capture, gamepad sinking, panel docking, and executor-specific storage behavior require a Roblox runtime and remain unverified in this workspace.
+Executor-hosted interaction, rendering, input capture, gamepad sinking, panel docking, and executor-specific storage behavior require a live executor and remain unverified in this workspace.

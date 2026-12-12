@@ -13,7 +13,7 @@ local integrityEngine = if script and script.Parent then require(script.Parent.i
 
 local updateManager = {}
 
-updateManager.DEFAULT_URL = "https://raw.githubusercontent.com/ruulovesyou/test04/main/liveupdate.md"
+updateManager.DEFAULT_URL = "https://raw.githubusercontent.com/ruulovesyou/SUBI/main/liveupdate.md"
 updateManager.CACHE_PATH = "SubUI/liveupdate_cache.json"
 updateManager.MAX_PAYLOAD_BYTES = 65536
 updateManager.DEFAULT_TIMEOUT_SEC = 8

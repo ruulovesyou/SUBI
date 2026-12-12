@@ -2,7 +2,7 @@
 
 ## Root
 
-SubUI:CreateWindow(props), SubUI:SetFlag(flag, value), SubUI:GetFlag(flag), SubUI:Notify(props), SubUI:SaveConfig(name), and SubUI:LoadConfig(name) are the primary entry points.
+The executor bootstrap compiles the self-contained bundle with loadstring. SubUI:CreateWindow(props), SubUI:SetFlag(flag, value), SubUI:GetFlag(flag), SubUI:Notify(props), SubUI:SaveConfig(name), and SubUI:LoadConfig(name) are the primary entry points.
 
 ## Window
 

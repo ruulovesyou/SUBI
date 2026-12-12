@@ -64,6 +64,17 @@ foreach ($utility in @('panelManager','updateManager','focusNavigator','componen
 Assert-File 'scripts/build.ps1' 'standalone build script exists'
 Assert-File 'dist/SubUI.lua' 'standalone distribution exists'
 Assert-File 'example.lua' 'developer example exists'
+$dist = Read-Source 'dist/SubUI.lua'
+$example = Read-Source 'example.lua'
+Assert-Contains $dist 'local function __require' 'distribution owns its module loader'
+if ($dist -match 'require\(script') { throw 'FAIL: distribution has external script require calls' } else { Write-Output 'PASS: distribution has no external script require calls' }
+if ($dist -match 'test04') { throw 'FAIL: distribution references legacy repository' } else { Write-Output 'PASS: distribution has no legacy repository references' }
+if ($example -match 'require\(script') { throw 'FAIL: example has external script require calls' } else { Write-Output 'PASS: example has no external script require calls' }
+Assert-Contains $example 'loadstring' 'example uses loadstring initialization'
+Assert-Contains $example 'ruulovesyou/SUBI' 'example uses the SUBI repository'
+foreach ($category in @('Basics','Inputs','Selections','Layout','Feedback','Window Management','Configuration','Diagnostics')) {
+    Assert-Contains $example ([regex]::Escape($category)) "example includes $category category"
+}
 foreach ($doc in @('README.md','AGENTS.md','CHANGELOG.md','BACKLOG.md','docs/GETTING_STARTED.md','docs/API.md','docs/COMPONENTS.md','docs/CONFIGURATION.md','docs/THEMES.md','docs/COMPATIBILITY.md','docs/QA_REPORT.md')) {
     Assert-File $doc "documentation file $doc exists"
 }

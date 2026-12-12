@@ -8,7 +8,7 @@ local trustEngine = if script and script.Parent then require(script.Parent.trust
 local networkGuardian = {}
 
 networkGuardian.ALLOWED_PREFIXES = {
-    "https://raw.githubusercontent.com/ruulovesyou/test04/",
+    "https://raw.githubusercontent.com/ruulovesyou/SUBI/",
 }
 networkGuardian.MAX_BYTES = 65536
 networkGuardian.MAX_REDIRECTS = 3
