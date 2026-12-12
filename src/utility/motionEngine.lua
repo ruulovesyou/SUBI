@@ -1,0 +1,285 @@
+--!strict
+-- src/utility/motionEngine.lua
+-- Centralized overlay slide+fade and scale+fade tween controller with cancellation tokens
+
+local runtime = if script and script.Parent then require(script.Parent.runtime) else require("./runtime")
+
+local motionEngine = {}
+motionEngine.MODAL_DURATION = 0.44
+
+-- Weak-key cache of resting transparencies so rapid open/close never loses original values
+local restingCache: { [Instance]: { bg: number?, txt: number?, img: number? } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function snapshotResting(obj: Instance)
+    if restingCache[obj] then return restingCache[obj] end
+    local entry: { bg: number?, txt: number?, img: number? } = {}
+    if obj:IsA("GuiObject") then
+        local bg = (obj :: any).BackgroundTransparency
+        if typeof(bg) == "number" then entry.bg = bg end
+    end
+    if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+        local txt = (obj :: any).TextTransparency
+        if typeof(txt) == "number" then entry.txt = txt end
+    end
+    if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        local img = (obj :: any).ImageTransparency
+        if typeof(img) == "number" then entry.img = img end
+    end
+    restingCache[obj] = entry
+    return entry
+end
+
+local function tweenSubtreeOpacity(panel: GuiObject, fadeIn: boolean, info: TweenInfo, animated: boolean)
+    if typeof((panel :: any).GetDescendants) ~= "function" then return end
+    for _, desc in ipairs(panel:GetDescendants()) do
+        if desc:IsA("GuiObject") then
+            local rest = snapshotResting(desc)
+            local props: { [string]: any } = {}
+            if rest.bg ~= nil and rest.bg < 1 then
+                if fadeIn and animated then (desc :: any).BackgroundTransparency = 1 end
+                props.BackgroundTransparency = if fadeIn then rest.bg else 1
+            end
+            if rest.txt ~= nil and rest.txt < 1 then
+                if fadeIn and animated then (desc :: any).TextTransparency = 1 end
+                props.TextTransparency = if fadeIn then rest.txt else 1
+            end
+            if rest.img ~= nil and rest.img < 1 then
+                if fadeIn and animated then (desc :: any).ImageTransparency = 1 end
+                props.ImageTransparency = if fadeIn then rest.img else 1
+            end
+            if next(props) ~= nil then
+                runtime.tween(desc, info, props, animated)
+            end
+        end
+    end
+end
+
+local function makeInfo(durationSec: number, isClosing: boolean?, easingStyle: any?, easingDirection: any?): TweenInfo
+    if typeof(TweenInfo) == "table" and (TweenInfo :: any).new and typeof(Enum) ~= "nil" then
+        local styleEnum = easingStyle or Enum.EasingStyle.Quad
+        local dirEnum = easingDirection or (if isClosing then Enum.EasingDirection.In else Enum.EasingDirection.Out)
+        return TweenInfo.new(durationSec, styleEnum, dirEnum)
+    end
+    return ({ Time = durationSec } :: any) :: TweenInfo
+end
+
+local function makeSineInfo(durationSec: number): TweenInfo
+    if typeof(TweenInfo) == "table" and (TweenInfo :: any).new and typeof(Enum) ~= "nil" then
+        return TweenInfo.new(durationSec, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+    end
+    return ({ Time = durationSec, EasingStyle = "Sine", EasingDirection = "InOut" } :: any) :: TweenInfo
+end
+
+local activeDelays: { [Instance]: { handle: any, destConn: RBXScriptConnection? } } = setmetatable({}, { __mode = "k" }) :: any
+
+function motionEngine.cancel(panel: Instance?)
+    if not panel then return end
+    local entry = activeDelays[panel]
+    if not entry then return end
+    activeDelays[panel] = nil
+    if entry.destConn then
+        pcall(function() entry.destConn:Disconnect() end)
+    end
+    if entry.handle ~= nil and task and typeof((task :: any).cancel) == "function" then
+        pcall((task :: any).cancel, entry.handle)
+    end
+end
+
+local function schedulePanelDelay(panel: Instance, delaySec: number, fn: () -> ())
+    motionEngine.cancel(panel)
+    local entry: { handle: any, destConn: RBXScriptConnection? } = { handle = nil, destConn = nil }
+    activeDelays[panel] = entry
+    if typeof((panel :: any).Destroying) ~= "nil" then
+        entry.destConn = (panel :: any).Destroying:Connect(function()
+            if activeDelays[panel] == entry then
+                motionEngine.cancel(panel)
+            end
+        end)
+    end
+    entry.handle = task.delay(delaySec, function()
+        if activeDelays[panel] == entry then
+            activeDelays[panel] = nil
+            if entry.destConn then
+                pcall(function() entry.destConn:Disconnect() end)
+            end
+        end
+        fn()
+    end)
+end
+
+function motionEngine.open(
+    panel: GuiObject,
+    scaleObj: UIScale?,
+    animType: "slide" | "scale",
+    durationSec: number,
+    targetPos: UDim2,
+    targetBgTrans: number,
+    animated: boolean,
+    expectedToken: number,
+    getToken: () -> number,
+    easingStyle: any?,
+    easingDirection: any?
+)
+    runtime.cancelTweens(panel, { Position = true, BackgroundTransparency = true })
+    if scaleObj then runtime.cancelTweens(scaleObj, { Scale = true }) end
+    if not animated then
+        panel.Position = targetPos
+        panel.BackgroundTransparency = targetBgTrans
+        if scaleObj then scaleObj.Scale = 1 end
+        panel.Visible = true
+        return
+    end
+
+    local info = makeInfo(durationSec, false, easingStyle, easingDirection)
+    if animType == "scale" and scaleObj then
+        scaleObj.Scale = 0.98
+        panel.Position = targetPos
+        panel.BackgroundTransparency = 1
+        panel.Visible = true
+        runtime.tween(scaleObj, info, { Scale = 1 }, true)
+        runtime.tween(panel, info, { BackgroundTransparency = targetBgTrans }, true)
+    else
+        if scaleObj then scaleObj.Scale = 1 end
+        panel.Position = UDim2.fromOffset(targetPos.X.Offset, targetPos.Y.Offset - 6)
+        panel.BackgroundTransparency = 1
+        panel.Visible = true
+        runtime.tween(panel, info, {
+            Position = targetPos,
+            BackgroundTransparency = targetBgTrans,
+        }, true)
+    end
+
+    -- Guarded post-tween state lock
+    schedulePanelDelay(panel, runtime.adaptDuration(durationSec) + 0.02, function()
+        if getToken() == expectedToken and panel.Parent then
+            panel.Position = targetPos
+            panel.BackgroundTransparency = targetBgTrans
+            if scaleObj then scaleObj.Scale = 1 end
+        end
+    end)
+end
+
+function motionEngine.close(
+    panel: GuiObject,
+    scaleObj: UIScale?,
+    animType: "slide" | "scale",
+    durationSec: number,
+    animated: boolean,
+    onDone: () -> (),
+    expectedToken: number,
+    getToken: () -> number,
+    easingStyle: any?,
+    easingDirection: any?
+)
+    runtime.cancelTweens(panel, { Position = true, BackgroundTransparency = true })
+    if scaleObj then runtime.cancelTweens(scaleObj, { Scale = true }) end
+    if not animated or not panel.Visible then
+        panel.Visible = false
+        onDone()
+        return
+    end
+
+    local info = makeInfo(durationSec, true, easingStyle, easingDirection)
+    if animType == "scale" and scaleObj then
+        runtime.tween(scaleObj, info, { Scale = 0.98 }, true)
+        runtime.tween(panel, info, { BackgroundTransparency = 1 }, true)
+    else
+        runtime.tween(panel, info, {
+            Position = UDim2.fromOffset(panel.Position.X.Offset, panel.Position.Y.Offset - 6),
+            BackgroundTransparency = 1,
+        }, true)
+    end
+
+    schedulePanelDelay(panel, runtime.adaptDuration(durationSec) + 0.01, function()
+        if getToken() == expectedToken then
+            panel.Visible = false
+            onDone()
+        end
+    end)
+end
+
+function motionEngine.openScaleFade(
+    panel: GuiObject,
+    scaleObj: UIScale?,
+    targetBgTrans: number,
+    animated: boolean,
+    expectedToken: number,
+    getToken: () -> number,
+    durationSec: number?,
+    easingStyle: any?,
+    easingDirection: any?
+)
+    local dur = durationSec or motionEngine.MODAL_DURATION
+    runtime.cancelTweens(panel, { BackgroundTransparency = true })
+    if scaleObj then runtime.cancelTweens(scaleObj, { Scale = true }) end
+
+    if not animated then
+        panel.BackgroundTransparency = targetBgTrans
+        if scaleObj then scaleObj.Scale = 1 end
+        tweenSubtreeOpacity(panel, true, makeSineInfo(dur), false)
+        panel.Visible = true
+        return
+    end
+
+    local info = if easingStyle or easingDirection
+        then makeInfo(dur, false, easingStyle, easingDirection)
+        else makeSineInfo(dur)
+
+    if scaleObj then scaleObj.Scale = 0.96 end
+    panel.BackgroundTransparency = 1
+    tweenSubtreeOpacity(panel, true, info, true)
+    panel.Visible = true
+
+    if scaleObj then
+        runtime.tween(scaleObj, info, { Scale = 1 }, true)
+    end
+    runtime.tween(panel, info, { BackgroundTransparency = targetBgTrans }, true)
+
+    schedulePanelDelay(panel, runtime.adaptDuration(dur) + 0.02, function()
+        if getToken() == expectedToken and panel.Parent then
+            panel.BackgroundTransparency = targetBgTrans
+            if scaleObj then scaleObj.Scale = 1 end
+        end
+    end)
+end
+
+function motionEngine.closeScaleFade(
+    panel: GuiObject,
+    scaleObj: UIScale?,
+    animated: boolean,
+    onDone: () -> (),
+    expectedToken: number,
+    getToken: () -> number,
+    durationSec: number?,
+    easingStyle: any?,
+    easingDirection: any?
+)
+    local dur = durationSec or motionEngine.MODAL_DURATION
+    runtime.cancelTweens(panel, { BackgroundTransparency = true })
+    if scaleObj then runtime.cancelTweens(scaleObj, { Scale = true }) end
+
+    if not animated or not panel.Visible then
+        panel.Visible = false
+        onDone()
+        return
+    end
+
+    local info = if easingStyle or easingDirection
+        then makeInfo(dur, true, easingStyle, easingDirection)
+        else makeSineInfo(dur)
+
+    if scaleObj then
+        runtime.tween(scaleObj, info, { Scale = 0.96 }, true)
+    end
+    runtime.tween(panel, info, { BackgroundTransparency = 1 }, true)
+    tweenSubtreeOpacity(panel, false, info, true)
+
+    schedulePanelDelay(panel, runtime.adaptDuration(dur) + 0.02, function()
+        if getToken() == expectedToken then
+            panel.Visible = false
+            onDone()
+        end
+    end)
+end
+
+return motionEngine

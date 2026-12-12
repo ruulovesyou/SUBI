@@ -1,0 +1,419 @@
+--!strict
+-- src/utility/registry.lua
+-- Central state flag store, validation, deep comparison, pending hydration, snapshots, and observation
+
+local signal = if script and script.Parent then require(script.Parent.signal) else require("./signal")
+
+local registry = {}
+registry.__index = registry
+
+export type ControlSpec = {
+    flag: string,
+    type: string,
+    default: any,
+    min: number?,
+    max: number?,
+    step: number?,
+    options: { string }?,
+    unit: string?,
+    persist: boolean?,
+}
+
+export type SetMeta = {
+    silentCallback: boolean?,
+    source: string?,
+    force: boolean?,
+}
+
+export type RestoreOptions = {
+    silentCallback: boolean?,
+    source: string?,
+    stageUnregistered: boolean?,
+}
+
+export type Registry = {
+    register: (self: Registry, spec: ControlSpec) -> (),
+    unregister: (self: Registry, flag: string) -> (),
+    getSpec: (self: Registry, flag: string) -> ControlSpec?,
+    isPersistent: (self: Registry, flag: string) -> boolean,
+    get: (self: Registry, flag: string) -> any,
+    set: (self: Registry, flag: string, value: any, silentOrMeta: (boolean | SetMeta)?) -> any,
+    reset: (self: Registry, flag: string, silentOrMeta: (boolean | SetMeta)?) -> any,
+    resetAll: (self: Registry, opts: (boolean | SetMeta)?) -> (),
+    on: (self: Registry, flag: string, callback: (value: any, oldValue: any, meta: SetMeta?) -> ()) -> any,
+    setPendingValues: (self: Registry, data: { [string]: any }?) -> (),
+    getPendingValues: (self: Registry) -> { [string]: any },
+    clearPendingValues: (self: Registry) -> (),
+    snapshot: (self: Registry, persistedOnly: boolean?) -> { [string]: any },
+    restore: (self: Registry, data: { [string]: any }, opts: RestoreOptions?) -> (),
+    destroy: (self: Registry) -> (),
+}
+
+function registry.new(): Registry
+    local self = setmetatable({
+        _controls = {} :: { [string]: ControlSpec },
+        _values = {} :: { [string]: any },
+        _pendingValues = {} :: { [string]: any },
+        _signals = {} :: { [string]: any },
+        _globalSignal = signal.new(),
+    }, registry)
+    return (self :: any) :: Registry
+end
+
+local function clamp(v: number, min: number, max: number): number
+    if min > max then
+        min, max = max, min
+    end
+    return math.max(min, math.min(max, v))
+end
+
+local function cloneValue(v: any): any
+    if typeof(v) == "table" then
+        local copy = {}
+        for k, item in pairs(v) do
+            copy[k] = cloneValue(item)
+        end
+        return copy
+    end
+    return v
+end
+
+local function valuesEqual(a: any, b: any): boolean
+    if a == b then
+        return true
+    end
+    local ta = typeof(a)
+    local tb = typeof(b)
+    if ta ~= tb then
+        return false
+    end
+    if ta == "Color3" then
+        return math.abs(a.R - b.R) < 1e-4 and math.abs(a.G - b.G) < 1e-4 and math.abs(a.B - b.B) < 1e-4
+    end
+    if ta == "table" then
+        local countA = 0
+        for k, va in pairs(a) do
+            countA += 1
+            if not valuesEqual(va, b[k]) then
+                return false
+            end
+        end
+        local countB = 0
+        for _ in pairs(b) do
+            countB += 1
+        end
+        return countA == countB
+    end
+    return false
+end
+
+local function toColor3Safe(val: any): any
+    if typeof(val) == "Color3" then
+        return val
+    end
+    if typeof(val) == "table" then
+        if typeof(val.r) == "number" and typeof(val.g) == "number" and typeof(val.b) == "number" then
+            local r = math.clamp(math.round(val.r), 0, 255)
+            local g = math.clamp(math.round(val.g), 0, 255)
+            local b = math.clamp(math.round(val.b), 0, 255)
+            if typeof(Color3) == "table" and (Color3 :: any).fromRGB then
+                return (Color3 :: any).fromRGB(r, g, b)
+            end
+            return { R = r / 255, G = g / 255, B = b / 255 }
+        elseif val.__type == "Color3" and typeof(val.hex) == "string" then
+            val = val.hex
+        elseif typeof(val.R) == "number" and typeof(val.G) == "number" and typeof(val.B) == "number" then
+            if typeof(Color3) == "table" and (Color3 :: any).new then
+                return (Color3 :: any).new(
+                    math.clamp(val.R, 0, 1),
+                    math.clamp(val.G, 0, 1),
+                    math.clamp(val.B, 0, 1)
+                )
+            end
+            return { R = math.clamp(val.R, 0, 1), G = math.clamp(val.G, 0, 1), B = math.clamp(val.B, 0, 1) }
+        end
+    end
+    if typeof(val) == "string" then
+        local clean = val:gsub("#", "")
+        if #clean == 3 then
+            clean = clean:sub(1, 1):rep(2) .. clean:sub(2, 2):rep(2) .. clean:sub(3, 3):rep(2)
+        end
+        if #clean == 6 and clean:match("^%x%x%x%x%x%x$") then
+            local r = tonumber(clean:sub(1, 2), 16) or 255
+            local g = tonumber(clean:sub(3, 4), 16) or 255
+            local b = tonumber(clean:sub(5, 6), 16) or 255
+            if typeof(Color3) == "table" and (Color3 :: any).fromRGB then
+                return (Color3 :: any).fromRGB(r, g, b)
+            end
+            return { R = r / 255, G = g / 255, B = b / 255 }
+        end
+    end
+    return nil
+end
+
+function registry:validate(spec: ControlSpec, val: any): any
+    local t = spec.type
+    if t == "toggle" or t == "check" then
+        return if typeof(val) == "boolean" then val else (spec.default == true)
+    elseif t == "range" or t == "number" or t == "stepper" or t == "progress" then
+        local num = tonumber(val)
+        local min = tonumber(spec.min) or 0
+        local max = tonumber(spec.max) or 100000
+        if min > max then min, max = max, min end
+        if not num or num ~= num or num == math.huge or num == -math.huge then
+            local defNum = tonumber(spec.default) or min
+            return clamp(defNum, min, max)
+        end
+        local step = tonumber(spec.step)
+        if step and step > 0 then
+            num = min + math.round((num - min) / step) * step
+        end
+        return clamp(num, min, max)
+    elseif t == "dual" then
+        local min = tonumber(spec.min) or 0
+        local max = tonumber(spec.max) or 100
+        if min > max then min, max = max, min end
+        local step = tonumber(spec.step)
+        if typeof(val) ~= "table" or #val < 2 then
+            local def = if typeof(spec.default) == "table" and #spec.default >= 2 then spec.default else { min, max }
+            local da = clamp(tonumber(def[1]) or min, min, max)
+            local db = clamp(tonumber(def[2]) or max, min, max)
+            if da > db then da, db = db, da end
+            return { da, db }
+        end
+        local a = tonumber(val[1]) or min
+        local b = tonumber(val[2]) or max
+        if a ~= a then a = min end
+        if b ~= b then b = max end
+        if step and step > 0 then
+            a = min + math.round((a - min) / step) * step
+            b = min + math.round((b - min) / step) * step
+        end
+        a = clamp(a, min, max)
+        b = clamp(b, min, max)
+        if a > b then a, b = b, a end
+        return { a, b }
+    elseif t == "select" or t == "segment" then
+        local opts = if typeof(spec.options) == "table" then spec.options else {}
+        if val == "" and t == "select" then return "" end
+        if table.find(opts, val) then return val end
+        if spec.default == "" and t == "select" then return "" end
+        if opts[1] ~= nil then return opts[1] end
+        return spec.default
+    elseif t == "multi" then
+        local opts = if typeof(spec.options) == "table" then spec.options else {}
+        if typeof(val) ~= "table" then
+            return {}
+        end
+        local res = {}
+        for _, opt in ipairs(val) do
+            if typeof(opt) == "string" and table.find(opts, opt) and not table.find(res, opt) then
+                table.insert(res, opt)
+            end
+        end
+        return res
+    elseif t == "color" then
+        local parsed = toColor3Safe(val)
+        if parsed ~= nil then return parsed end
+        return toColor3Safe(spec.default) or spec.default
+    elseif t == "key" then
+        local defaultMode = if typeof(spec.default) == "table" and typeof(spec.default.mode) == "string"
+            then tostring(spec.default.mode)
+            else "Toggle"
+        if typeof(val) == "string" then
+            return { key = val, mode = defaultMode }
+        end
+        if typeof(val) == "table" and typeof(val.key) == "string" then
+            local mode = tostring(val.mode or defaultMode)
+            if mode ~= "Toggle" and mode ~= "Hold" and mode ~= "Press" then
+                mode = defaultMode
+            end
+            return { key = val.key, mode = mode }
+        end
+        if typeof(spec.default) == "table" and typeof(spec.default.key) == "string" then
+            return { key = tostring(spec.default.key), mode = defaultMode }
+        end
+        return { key = "Insert", mode = defaultMode }
+    elseif t == "text" or t == "status" then
+        if val == nil then
+            return tostring(spec.default or "")
+        end
+        return tostring(val)
+    end
+    return val
+end
+
+function registry:register(spec: ControlSpec)
+    local flag = spec.flag
+    if typeof(flag) ~= "string" or flag == "" then
+        return
+    end
+    local normalized: ControlSpec = table.clone(spec)
+    if normalized.persist == nil then
+        normalized.persist = (normalized.type ~= "progress" and normalized.type ~= "status")
+    end
+    self._controls[flag] = normalized
+
+    if normalized.persist ~= false and self._pendingValues[flag] ~= nil then
+        local rawPending = self._pendingValues[flag]
+        self._pendingValues[flag] = nil
+        self._values[flag] = self:validate(normalized, rawPending)
+    elseif self._values[flag] == nil then
+        self._values[flag] = self:validate(normalized, normalized.default)
+    else
+        -- Re-validate existing value against updated spec (e.g., dropdown:Refresh)
+        self._values[flag] = self:validate(normalized, self._values[flag])
+    end
+
+    if not self._signals[flag] then
+        self._signals[flag] = signal.new()
+    end
+end
+
+function registry:unregister(flag: string)
+    self._controls[flag] = nil
+    self._values[flag] = nil
+    self._pendingValues[flag] = nil
+    if self._signals[flag] then
+        self._signals[flag]:Destroy()
+        self._signals[flag] = nil
+    end
+end
+
+function registry:getSpec(flag: string): ControlSpec?
+    return self._controls[flag]
+end
+
+function registry:isPersistent(flag: string): boolean
+    local spec = self._controls[flag]
+    if not spec then
+        return false
+    end
+    return spec.persist ~= false
+end
+
+function registry:get(flag: string): any
+    return self._values[flag]
+end
+
+function registry:set(flag: string, value: any, silentOrMeta: (boolean | SetMeta)?): any
+    local spec = self._controls[flag]
+    if not spec then return nil end
+
+    local silent = (silentOrMeta == true)
+    local meta: SetMeta? = if typeof(silentOrMeta) == "table" then silentOrMeta else nil
+    local force = if meta and meta.force == true then true else false
+
+    local validated = self:validate(spec, value)
+    local old = self._values[flag]
+    self._values[flag] = validated
+
+    if not silent and (force or not valuesEqual(old, validated)) then
+        if self._signals[flag] then
+            self._signals[flag]:Fire(validated, old, meta)
+        end
+        self._globalSignal:Fire(flag, validated, old, meta)
+    end
+    return validated
+end
+
+function registry:reset(flag: string, silentOrMeta: (boolean | SetMeta)?): any
+    local spec = self._controls[flag]
+    if spec then
+        return self:set(flag, spec.default, silentOrMeta)
+    end
+    return nil
+end
+
+function registry:resetAll(opts: (boolean | SetMeta)?)
+    self:clearPendingValues()
+    for flag, spec in pairs(self._controls) do
+        if spec.persist ~= false then
+            self:set(flag, spec.default, opts)
+        end
+    end
+end
+
+function registry:on(flag: string, callback: (value: any, oldValue: any, meta: SetMeta?) -> ()): any
+    if flag == "*" then
+        return self._globalSignal:Connect(callback)
+    end
+    if not self._signals[flag] then
+        self._signals[flag] = signal.new()
+    end
+    return self._signals[flag]:Connect(callback)
+end
+
+function registry:setPendingValues(data: { [string]: any }?)
+    table.clear(self._pendingValues)
+    if typeof(data) ~= "table" then
+        return
+    end
+    for k, v in pairs(data) do
+        if typeof(k) == "string" and k ~= "" then
+            self._pendingValues[k] = cloneValue(v)
+        end
+    end
+end
+
+function registry:getPendingValues(): { [string]: any }
+    local out = {}
+    for k, v in pairs(self._pendingValues) do
+        out[k] = cloneValue(v)
+    end
+    return out
+end
+
+function registry:clearPendingValues()
+    table.clear(self._pendingValues)
+end
+
+function registry:snapshot(persistedOnly: boolean?): { [string]: any }
+    local snap = {}
+    for k, v in pairs(self._values) do
+        local spec = self._controls[k]
+        if not persistedOnly or (spec and spec.persist ~= false) then
+            snap[k] = cloneValue(v)
+        end
+    end
+    return snap
+end
+
+function registry:restore(data: { [string]: any }, opts: RestoreOptions?)
+    if typeof(data) ~= "table" then
+        return
+    end
+    local restoreOpts = opts or {}
+    local meta: SetMeta = {
+        silentCallback = if restoreOpts.silentCallback ~= nil then restoreOpts.silentCallback else true,
+        source = restoreOpts.source or "restore",
+    }
+    local stageUnregistered = restoreOpts.stageUnregistered == true
+
+    for k, v in pairs(data) do
+        if typeof(k) == "string" and k ~= "" then
+            local spec = self._controls[k]
+            if spec then
+                if spec.persist ~= false then
+                    self._pendingValues[k] = nil
+                    self:set(k, v, meta)
+                end
+            elseif stageUnregistered then
+                self._pendingValues[k] = cloneValue(v)
+            end
+        end
+    end
+end
+
+function registry:destroy()
+    for _, sig in pairs(self._signals) do
+        sig:Destroy()
+    end
+    self._globalSignal:Destroy()
+    table.clear(self._controls)
+    table.clear(self._values)
+    table.clear(self._pendingValues)
+    table.clear(self._signals)
+end
+
+return registry
