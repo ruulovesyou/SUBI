@@ -39,6 +39,7 @@ $radioGroup = Read-Source 'src/components/radioGroup.lua'
 $console = Read-Source 'src/components/console.lua'
 $runtime = Read-Source 'src/utility/runtime.lua'
 $themeStudio = Read-Source 'src/components/themeStudio.lua'
+$input = Read-Source 'src/components/input.lua'
 $init = Read-Source 'src/init.lua'
 $utilityInit = Read-Source 'src/utility/init.lua'
 $autoloadEnabled = Get-FunctionBody $config 'configManager:SetAutoloadEnabled'
@@ -65,6 +66,8 @@ Assert-Contains $console 'table\.concat\(rawLines' 'console copy uses closure-ow
 Assert-Contains $runtime 'function runtime\.checkPresentationCapability' 'runtime capability check exists'
 Assert-Contains $themeStudio 'tokens\s*=\s*draft' 'theme studio persists edited tokens'
 Assert-Contains $config 'function configManager:SetCustomTheme' 'config manager persists custom themes'
+Assert-Contains $input 'TextEditable\s*=\s*true' 'text input is explicitly editable'
+Assert-Contains $input 'Active\s*=\s*true' 'text input captures focus'
 
 foreach ($component in @('themeStudio','checkboxGroup','autocomplete','container','imageViewer','priorityList','radioGroup')) {
     Assert-Contains $init ([regex]::Escape("$component")) "public component $component is exported"
