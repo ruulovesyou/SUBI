@@ -25,6 +25,8 @@ local panelManager = require(script.panelManager)
 local uiDiagnostics = require(script.uiDiagnostics)
 local units = require(script.units)
 local updateManager = require(script.updateManager)
+local inputModel = require(script.inputModel)
+local inputDiagnostics = require(script.inputDiagnostics)
 
 return {
     Instance = instance,
@@ -50,6 +52,8 @@ return {
     UIDiagnostics = uiDiagnostics,
     Units = units,
     UpdateManager = updateManager,
+    InputModel = inputModel,
+    InputDiagnostics = inputDiagnostics,
 
     -- Convenience shortcuts
     create = instance.create,

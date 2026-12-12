@@ -19,6 +19,7 @@ function uiDiagnostics.collect(window: any, opts: { Layout: boolean?, Contrast: 
         contrastIssues = {},
         contrastUncertain = {},
         resources = if o.Resources ~= false and window.GetResourceCounts then window:GetResourceCounts() else nil,
+        inputTrace = if o.Input ~= false and window.CollectInputDiagnostics then window:CollectInputDiagnostics() else {},
     }
 
     if o.Contrast ~= false and window._themeBinder and window._themeBinder.palette then

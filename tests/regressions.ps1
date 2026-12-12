@@ -1,5 +1,16 @@
 $ErrorActionPreference = 'Stop'
 
+$luau = Join-Path $PSScriptRoot '..\..\xxx\.tools\luau\luau.exe'
+$functional = Join-Path $PSScriptRoot 'functional_input.luau'
+if (-not (Test-Path -LiteralPath $luau -PathType Leaf)) {
+    throw "FAIL: Luau runtime missing for functional input checks: $luau"
+}
+& $luau $functional
+if ($LASTEXITCODE -ne 0) {
+    throw 'FAIL: functional input model checks'
+}
+Write-Output 'PASS: functional input model checks'
+
 function Read-Source([string] $Path) {
     return Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$Path") -Raw
 }
@@ -44,6 +55,9 @@ $focusNavigator = Read-Source 'src/utility/focusNavigator.lua'
 $paragraph = Read-Source 'src/components/paragraph.lua'
 $example = Read-Source 'example.lua'
 $runtime = Read-Source 'src/utility/runtime.lua'
+$inputModel = Read-Source 'src/utility/inputModel.lua'
+$inputDiagnostics = Read-Source 'src/utility/inputDiagnostics.lua'
+$uiDiagnostics = Read-Source 'src/utility/uiDiagnostics.lua'
 $themeStudio = Read-Source 'src/components/themeStudio.lua'
 $init = Read-Source 'src/init.lua'
 $utilityInit = Read-Source 'src/utility/init.lua'
@@ -75,6 +89,15 @@ Assert-Contains $paragraph 'TextEditable\s*=\s*false' 'read-only TextBox remains
 Assert-Contains $input 'displayedBuffer' 'password input tracks displayed and raw text separately'
 Assert-Contains $input 'CursorPosition' 'password input handles cursor-position edits'
 Assert-Contains $input 'explicitPersist\s*~=\s*false' 'text inputs persist unless explicitly disabled'
+if ($input -match 'boxFrame\s*=\s*instance\.create\("TextButton"') { throw 'FAIL: editable input field is wrapped by a TextButton' } else { Write-Output 'PASS: editable input field has no button hitbox wrapper' }
+if ([regex]::Matches($autocomplete, 'parentGroup\._registerElement').Count -ne 0) { throw 'FAIL: autocomplete registers twice' } else { Write-Output 'PASS: autocomplete has no duplicate registration' }
+Assert-Contains $inputModel 'reconcileMaskedEdit' 'password edits use shared reconciliation model'
+Assert-Contains $inputDiagnostics 'GetFocusedTextBox' 'input diagnostics records focused TextBox state'
+Assert-Contains $inputDiagnostics 'Window\.InputBegan' 'input diagnostics records window input'
+Assert-Contains $inputDiagnostics 'AbsolutePosition' 'input diagnostics records hitbox geometry'
+Assert-Contains $inputDiagnostics 'Interactable' 'input diagnostics records interaction state'
+Assert-Contains $uiDiagnostics 'inputTrace' 'diagnostics report includes input trace'
+if ($example -match 'Sensitive input.*callback\("Sensitive input"\)') { throw 'FAIL: sensitive example callback exposes value' } else { Write-Output 'PASS: sensitive example callback is redacted' }
 if ([regex]::Matches($input, 'componentSettings\.open\(').Count -ne 1) { throw 'FAIL: input settings popup opens exactly once' } else { Write-Output 'PASS: input settings popup opens exactly once' }
 Assert-Contains $window 'GetFocusedTextBox' 'global shortcuts inspect focused TextBox state'
 Assert-Contains $window 'focusedTextBox\s+and\s+focusedTextBox\s+~=\s+searchBox' 'global shortcuts avoid stealing TextBox focus'

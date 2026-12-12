@@ -29,6 +29,7 @@ local tooltip = require(script.Parent.tooltip)
 local tab = require(script.Parent.tab)
 local favoritesView = require(script.Parent.favoritesView)
 local searchPortal = require(script.Parent.searchPortal)
+local inputDiagnostics = require(utility.inputDiagnostics)
 
 local window = {}
 window.__index = window
@@ -711,6 +712,9 @@ function window.new(framework: any, props: { [string]: any }?)
         _navOrderCounter = 1,
     }, window)
 
+    self._inputDiagnostics = initScope:add(inputDiagnostics.new(self, props.DebugInput == true or props.debugInput == true))
+    self._inputDiagnostics:scan()
+
     for _, btn in ipairs({ collapseBtn, updateBtn, settingsBtn, minBtn, hideBtn }) do
         instance.attachHover(btn, tb, "transparent", "hover", nil, runtime, function()
             return self._animations
@@ -1073,6 +1077,18 @@ function window:CollectDiagnostics(opts: any?)
     return uiDiagnostics.collect(self, opts)
 end
 
+function window:CollectInputDiagnostics(): { any }
+    if not self._inputDiagnostics then return {} end
+    self._inputDiagnostics:scan()
+    return self._inputDiagnostics:snapshot()
+end
+
+function window:SetInputDiagnosticsEnabled(enabled: boolean)
+    if self._inputDiagnostics then
+        self._inputDiagnostics:SetEnabled(enabled == true)
+    end
+end
+
 function window:ExportIssueBundle(opts: any?)
     return uiDiagnostics.exportIssueBundle(self, opts)
 end
@@ -1136,6 +1152,9 @@ function window:_registerControlRow(row: Frame, flag: string?, label: string, gr
         _disabledOverlay = nil :: TextButton?,
     }
     table.insert(self._controlEntries, entry)
+    if self._inputDiagnostics then
+        self._inputDiagnostics:scan()
+    end
     if flag and flag ~= "" then
         self._entriesByFlag[flag] = entry
     end

@@ -10,29 +10,10 @@ local style = require(utility.style)
 local cs = require(utility.componentStyle)
 local componentRow = require(utility.componentRow)
 local componentSettings = require(script.Parent.componentSettings)
+local inputModel = require(utility.inputModel)
 
 local input = {}
 input.__index = input
-
-local function maskPassword(str: string): string
-    local len = utf8.len(str) or #str
-    if len <= 0 then
-        return ""
-    end
-    return string.rep("\u{2022}", len)
-end
-
-local function splitText(str: string): { string }
-    local chars = {}
-    for _, codepoint in utf8.codes(str) do
-        table.insert(chars, utf8.char(codepoint))
-    end
-    return chars
-end
-
-local function joinText(chars: { string }): string
-    return table.concat(chars)
-end
 
 local function applyItalicFont(lbl: TextLabel)
     local ok = pcall(function()
@@ -136,11 +117,13 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local showClear = (not isNumeric) and (not cs.isNone(resolved.clear))
     local passwordHidden = isSensitive
     local rawBuffer = tostring(registry:get(flag) or "")
-    local displayedBuffer = if passwordHidden then maskPassword(rawBuffer) else rawBuffer
+    local displayedBuffer = if passwordHidden then inputModel.maskPassword(rawBuffer) else rawBuffer
     local syncingText = false
     local fieldHovered = false
     local fieldFocused = false
     local lastSubmitted = false
+    local lastCursorPosition = 1
+    local lastSelectionStart = 1
 
     if mode == "stepper" then
         boxFrame = instance.create("Frame", {
@@ -237,7 +220,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
 
         textBox = instance.create("TextBox", {
             Name = "InputBox",
-            Text = if passwordHidden then maskPassword(rawBuffer) else rawBuffer,
+            Text = if passwordHidden then inputModel.maskPassword(rawBuffer) else rawBuffer,
             PlaceholderText = "",
             Font = cs.resolveFont(resolved.fontWeight),
             TextSize = cs.resolveTextSize(resolved.fontSize, 11),
@@ -434,8 +417,15 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local function setDisplayText(valStr: string)
         syncingText = true
         rawBuffer = valStr
-        displayedBuffer = if passwordHidden then maskPassword(valStr) else valStr
+        displayedBuffer = if passwordHidden then inputModel.maskPassword(valStr) else valStr
         textBox.Text = displayedBuffer
+        local displayLength = utf8.len(displayedBuffer) or #displayedBuffer
+        local cursor = textBox.CursorPosition
+        if cursor < 1 then cursor = displayLength + 1 end
+        lastCursorPosition = math.clamp(cursor, 1, displayLength + 1)
+        local selection = textBox.SelectionStart
+        if selection < 1 then selection = lastCursorPosition end
+        lastSelectionStart = math.clamp(selection, 1, displayLength + 1)
         syncingText = false
         syncPlaceholderAndClear()
     end
@@ -483,39 +473,27 @@ function input.new(parentGroup: any, props: { [string]: any }?)
                 displayedBuffer = rawBuffer
                 syncPlaceholderAndClear()
             else
-                local shownChars = splitText(textBox.Text)
-                local rawChars = splitText(rawBuffer)
-                local insertedChars = {}
-                local maskedCount = 0
-                for _, char in ipairs(shownChars) do
-                    if char == "\u{2022}" then
-                        maskedCount += 1
-                    else
-                        table.insert(insertedChars, char)
-                    end
-                end
-
-                local removedCount = math.max(0, #rawChars - maskedCount)
-                local cursor = math.clamp(textBox.CursorPosition, 1, #shownChars + 1)
-                local suffixCount = 0
-                for idx = cursor, #shownChars do
-                    if shownChars[idx] == "\u{2022}" then
-                        suffixCount += 1
-                    end
-                end
-                local startIndex = math.clamp(#rawChars - suffixCount - removedCount + 1, 1, #rawChars + 1)
-                local nextChars = {}
-                for idx = 1, startIndex - 1 do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                for _, char in ipairs(insertedChars) do
-                    table.insert(nextChars, char)
-                end
-                for idx = startIndex + removedCount, #rawChars do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                rawBuffer = joinText(nextChars)
+                local nextCursor = textBox.CursorPosition
+                local nextSelection = textBox.SelectionStart
+                rawBuffer = inputModel.reconcileMaskedEdit(
+                    rawBuffer,
+                    displayedBuffer,
+                    textBox.Text,
+                    lastCursorPosition,
+                    lastSelectionStart,
+                    textBox.CursorPosition,
+                    textBox.SelectionStart
+                )
                 setDisplayText(rawBuffer)
+                local displayLength = utf8.len(displayedBuffer) or #displayedBuffer
+                if nextCursor < 1 then nextCursor = displayLength + 1 end
+                if nextSelection < 1 then nextSelection = nextCursor end
+                lastCursorPosition = math.clamp(nextCursor, 1, displayLength + 1)
+                lastSelectionStart = math.clamp(nextSelection, 1, displayLength + 1)
+                pcall(function()
+                    textBox.CursorPosition = lastCursorPosition
+                    textBox.SelectionStart = lastSelectionStart
+                end)
             end
         end)
     else
@@ -558,6 +536,13 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     textBox.Focused:Connect(function()
         fieldFocused = true
         lastSubmitted = false
+        local displayLength = utf8.len(displayedBuffer) or #displayedBuffer
+        local cursor = textBox.CursorPosition
+        if cursor < 1 then cursor = displayLength + 1 end
+        local selection = textBox.SelectionStart
+        if selection < 1 then selection = cursor end
+        lastCursorPosition = math.clamp(cursor, 1, displayLength + 1)
+        lastSelectionStart = math.clamp(selection, 1, displayLength + 1)
         paintField(true)
     end)
 

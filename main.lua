@@ -26,7 +26,9 @@ __modules["src/components/autocomplete"] = function(script)
 
 local utility = script.Parent.Parent.utility
 local instance = __require(utility.instance)
+local runtime = __require(utility.runtime)
 local componentRow = __require(utility.componentRow)
+local inputModel = __require(utility.inputModel)
 
 local autocomplete = {}
 autocomplete.__index = autocomplete
@@ -83,33 +85,25 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         if myGen ~= gen or typeof(raw) ~= "table" then
             return {}
         end
-        local out = {}
-        local ql = string.lower(q)
-        for _, item in ipairs(raw) do
-            local s = tostring(item)
-            if ql == "" or string.find(string.lower(s), ql, 1, true) then
-                table.insert(out, s)
-                if #out >= maxResults then break end
-            end
-        end
-        return out
+        return inputModel.filterSuggestions(raw, q, maxResults)
     end
+
+    local optionPool: { TextButton } = {}
+    local optionSelections: { [TextButton]: string } = {}
+    local lastRenderKey = ""
+    local suppressRender = false
+    local selectionPending = false
 
     local function hideSuggestions()
         suggestionsList.Visible = false
+        lastRenderKey = ""
         if rowMeta.controlSlot.Parent ~= rowMeta.bottomRow then
             rowMeta.bottomRow.Visible = false
-        end
-        for _, child in ipairs(suggestionsList:GetChildren()) do
-            if child:IsA("GuiObject") then child:Destroy() end
         end
     end
 
     local function renderSuggestions()
-        for _, child in ipairs(suggestionsList:GetChildren()) do
-            if child:IsA("GuiObject") then child:Destroy() end
-        end
-
+        if suppressRender then return end
         local query = box.Text
         if query == "" then
             hideSuggestions()
@@ -122,43 +116,71 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
             return
         end
 
+        local renderKey = query .. "\0" .. table.concat(matches, "\0")
+        if renderKey == lastRenderKey and suggestionsList.Visible then
+            return
+        end
+        lastRenderKey = renderKey
+
         for index, suggestion in ipairs(matches) do
-            local option = instance.create("TextButton", {
-                Name = "Suggestion_" .. tostring(index),
-                Text = suggestion,
-                Font = Enum.Font.Gotham,
-                TextSize = 11,
-                TextColor3 = tb:get("text"),
-                TextXAlignment = Enum.TextXAlignment.Left,
-                AutoButtonColor = false,
-                BackgroundColor3 = tb:get("hover"),
-                BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 26),
-                LayoutOrder = index,
-                ZIndex = 4,
-                Parent = suggestionsList,
-            }) :: TextButton
-            instance.corner(option, 4)
-            instance.padding(option, 0, 8, 0, 8)
-            tb:bind(option, "TextColor3", "text")
-            tb:bind(option, "BackgroundColor3", "hover")
-            option.MouseEnter:Connect(function()
-                option.BackgroundTransparency = 0
-            end)
-            option.MouseLeave:Connect(function()
-                option.BackgroundTransparency = 1
-            end)
-            option.MouseButton1Click:Connect(function()
-                reg:set(flag, suggestion)
-                box.Text = suggestion
-                hideSuggestions()
-                box:ReleaseFocus()
-            end)
+            local option = optionPool[index]
+            if not option then
+                option = instance.create("TextButton", {
+                    Name = "Suggestion_" .. tostring(index),
+                    Text = "",
+                    Font = Enum.Font.Gotham,
+                    TextSize = 11,
+                    TextColor3 = tb:get("text"),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    AutoButtonColor = false,
+                    BackgroundColor3 = tb:get("hover"),
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 26),
+                    ZIndex = 4,
+                    Parent = suggestionsList,
+                }) :: TextButton
+                instance.corner(option, 4)
+                instance.padding(option, 0, 8, 0, 8)
+                tb:bind(option, "TextColor3", "text")
+                tb:bind(option, "BackgroundColor3", "hover")
+                option.MouseEnter:Connect(function()
+                    option.BackgroundTransparency = 0
+                end)
+                option.MouseLeave:Connect(function()
+                    option.BackgroundTransparency = 1
+                end)
+                option.MouseButton1Down:Connect(function()
+                    local selected = optionSelections[option]
+                    if not selected then return end
+                    selectionPending = true
+                    suppressRender = true
+                    reg:set(flag, selected)
+                    box.Text = selected
+                    suppressRender = false
+                    hideSuggestions()
+                    box:ReleaseFocus()
+                    task.defer(function() selectionPending = false end)
+                end)
+                optionPool[index] = option
+            end
+            option.Text = suggestion
+            optionSelections[option] = suggestion
+            option.LayoutOrder = index
+            option.Visible = true
+        end
+        for index = #matches + 1, #optionPool do
+            optionPool[index].Visible = false
         end
 
-        suggestionsList.Visible = true
         if rowMeta.controlSlot.Parent ~= rowMeta.bottomRow then
             rowMeta.bottomRow.Visible = true
+        end
+        suggestionsList.Visible = true
+    end
+
+    local function hideUnusedOptions()
+        for _, child in ipairs(suggestionsList:GetChildren()) do
+            if child:IsA("GuiButton") then child.Visible = false end
         end
     end
 
@@ -167,7 +189,22 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
 
     box.FocusLost:Connect(function()
         reg:set(flag, box.Text)
+        task.defer(function()
+            if not selectionPending then
+                hideSuggestions()
+                hideUnusedOptions()
+            end
+        end)
     end)
+
+    if runtime.UserInputService then
+        instance.own(rowMeta.row, runtime.UserInputService.InputBegan:Connect(function(input)
+            if input.KeyCode == Enum.KeyCode.Escape and box:IsFocused() then
+                hideSuggestions()
+                box:ReleaseFocus()
+            end
+        end))
+    end
 
     instance.own(rowMeta.row, reg:on(flag, function(val, old, meta)
         box.Text = tostring(val or "")
@@ -187,7 +224,6 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     function self:GetSuggestions(q: string): { string } return querySuggestions(q) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "Autocomplete", p)
     return self
 end
 
@@ -5054,29 +5090,10 @@ local style = __require(utility.style)
 local cs = __require(utility.componentStyle)
 local componentRow = __require(utility.componentRow)
 local componentSettings = __require("src/components/componentSettings")
+local inputModel = __require(utility.inputModel)
 
 local input = {}
 input.__index = input
-
-local function maskPassword(str: string): string
-    local len = utf8.len(str) or #str
-    if len <= 0 then
-        return ""
-    end
-    return string.rep("\u{2022}", len)
-end
-
-local function splitText(str: string): { string }
-    local chars = {}
-    for _, codepoint in utf8.codes(str) do
-        table.insert(chars, utf8.char(codepoint))
-    end
-    return chars
-end
-
-local function joinText(chars: { string }): string
-    return table.concat(chars)
-end
 
 local function applyItalicFont(lbl: TextLabel)
     local ok = pcall(function()
@@ -5180,11 +5197,13 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local showClear = (not isNumeric) and (not cs.isNone(resolved.clear))
     local passwordHidden = isSensitive
     local rawBuffer = tostring(registry:get(flag) or "")
-    local displayedBuffer = if passwordHidden then maskPassword(rawBuffer) else rawBuffer
+    local displayedBuffer = if passwordHidden then inputModel.maskPassword(rawBuffer) else rawBuffer
     local syncingText = false
     local fieldHovered = false
     local fieldFocused = false
     local lastSubmitted = false
+    local lastCursorPosition = 1
+    local lastSelectionStart = 1
 
     if mode == "stepper" then
         boxFrame = instance.create("Frame", {
@@ -5281,7 +5300,7 @@ function input.new(parentGroup: any, props: { [string]: any }?)
 
         textBox = instance.create("TextBox", {
             Name = "InputBox",
-            Text = if passwordHidden then maskPassword(rawBuffer) else rawBuffer,
+            Text = if passwordHidden then inputModel.maskPassword(rawBuffer) else rawBuffer,
             PlaceholderText = "",
             Font = cs.resolveFont(resolved.fontWeight),
             TextSize = cs.resolveTextSize(resolved.fontSize, 11),
@@ -5478,8 +5497,15 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     local function setDisplayText(valStr: string)
         syncingText = true
         rawBuffer = valStr
-        displayedBuffer = if passwordHidden then maskPassword(valStr) else valStr
+        displayedBuffer = if passwordHidden then inputModel.maskPassword(valStr) else valStr
         textBox.Text = displayedBuffer
+        local displayLength = utf8.len(displayedBuffer) or #displayedBuffer
+        local cursor = textBox.CursorPosition
+        if cursor < 1 then cursor = displayLength + 1 end
+        lastCursorPosition = math.clamp(cursor, 1, displayLength + 1)
+        local selection = textBox.SelectionStart
+        if selection < 1 then selection = lastCursorPosition end
+        lastSelectionStart = math.clamp(selection, 1, displayLength + 1)
         syncingText = false
         syncPlaceholderAndClear()
     end
@@ -5527,39 +5553,27 @@ function input.new(parentGroup: any, props: { [string]: any }?)
                 displayedBuffer = rawBuffer
                 syncPlaceholderAndClear()
             else
-                local shownChars = splitText(textBox.Text)
-                local rawChars = splitText(rawBuffer)
-                local insertedChars = {}
-                local maskedCount = 0
-                for _, char in ipairs(shownChars) do
-                    if char == "\u{2022}" then
-                        maskedCount += 1
-                    else
-                        table.insert(insertedChars, char)
-                    end
-                end
-
-                local removedCount = math.max(0, #rawChars - maskedCount)
-                local cursor = math.clamp(textBox.CursorPosition, 1, #shownChars + 1)
-                local suffixCount = 0
-                for idx = cursor, #shownChars do
-                    if shownChars[idx] == "\u{2022}" then
-                        suffixCount += 1
-                    end
-                end
-                local startIndex = math.clamp(#rawChars - suffixCount - removedCount + 1, 1, #rawChars + 1)
-                local nextChars = {}
-                for idx = 1, startIndex - 1 do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                for _, char in ipairs(insertedChars) do
-                    table.insert(nextChars, char)
-                end
-                for idx = startIndex + removedCount, #rawChars do
-                    table.insert(nextChars, rawChars[idx])
-                end
-                rawBuffer = joinText(nextChars)
+                local nextCursor = textBox.CursorPosition
+                local nextSelection = textBox.SelectionStart
+                rawBuffer = inputModel.reconcileMaskedEdit(
+                    rawBuffer,
+                    displayedBuffer,
+                    textBox.Text,
+                    lastCursorPosition,
+                    lastSelectionStart,
+                    textBox.CursorPosition,
+                    textBox.SelectionStart
+                )
                 setDisplayText(rawBuffer)
+                local displayLength = utf8.len(displayedBuffer) or #displayedBuffer
+                if nextCursor < 1 then nextCursor = displayLength + 1 end
+                if nextSelection < 1 then nextSelection = nextCursor end
+                lastCursorPosition = math.clamp(nextCursor, 1, displayLength + 1)
+                lastSelectionStart = math.clamp(nextSelection, 1, displayLength + 1)
+                pcall(function()
+                    textBox.CursorPosition = lastCursorPosition
+                    textBox.SelectionStart = lastSelectionStart
+                end)
             end
         end)
     else
@@ -5602,6 +5616,13 @@ function input.new(parentGroup: any, props: { [string]: any }?)
     textBox.Focused:Connect(function()
         fieldFocused = true
         lastSubmitted = false
+        local displayLength = utf8.len(displayedBuffer) or #displayedBuffer
+        local cursor = textBox.CursorPosition
+        if cursor < 1 then cursor = displayLength + 1 end
+        local selection = textBox.SelectionStart
+        if selection < 1 then selection = cursor end
+        lastCursorPosition = math.clamp(cursor, 1, displayLength + 1)
+        lastSelectionStart = math.clamp(selection, 1, displayLength + 1)
         paintField(true)
     end)
 
@@ -8237,6 +8258,9 @@ function popover:CreateModal(options: { [string]: any })
         tb:bind(box, "TextColor3", "text")
         tb:bind(box, "PlaceholderColor3", "muted")
         inputBox = box
+        if self._window._inputDiagnostics then
+            self._window._inputDiagnostics:scan()
+        end
 
         local err = instance.create("TextLabel", {
             Name = "ErrorLabel",
@@ -13473,6 +13497,7 @@ local tooltip = __require("src/components/tooltip")
 local tab = __require("src/components/tab")
 local favoritesView = __require("src/components/favoritesView")
 local searchPortal = __require("src/components/searchPortal")
+local inputDiagnostics = __require(utility.inputDiagnostics)
 
 local window = {}
 window.__index = window
@@ -14155,6 +14180,9 @@ function window.new(framework: any, props: { [string]: any }?)
         _navOrderCounter = 1,
     }, window)
 
+    self._inputDiagnostics = initScope:add(inputDiagnostics.new(self, props.DebugInput == true or props.debugInput == true))
+    self._inputDiagnostics:scan()
+
     for _, btn in ipairs({ collapseBtn, updateBtn, settingsBtn, minBtn, hideBtn }) do
         instance.attachHover(btn, tb, "transparent", "hover", nil, runtime, function()
             return self._animations
@@ -14517,6 +14545,18 @@ function window:CollectDiagnostics(opts: any?)
     return uiDiagnostics.collect(self, opts)
 end
 
+function window:CollectInputDiagnostics(): { any }
+    if not self._inputDiagnostics then return {} end
+    self._inputDiagnostics:scan()
+    return self._inputDiagnostics:snapshot()
+end
+
+function window:SetInputDiagnosticsEnabled(enabled: boolean)
+    if self._inputDiagnostics then
+        self._inputDiagnostics:SetEnabled(enabled == true)
+    end
+end
+
 function window:ExportIssueBundle(opts: any?)
     return uiDiagnostics.exportIssueBundle(self, opts)
 end
@@ -14580,6 +14620,9 @@ function window:_registerControlRow(row: Frame, flag: string?, label: string, gr
         _disabledOverlay = nil :: TextButton?,
     }
     table.insert(self._controlEntries, entry)
+    if self._inputDiagnostics then
+        self._inputDiagnostics:scan()
+    end
     if flag and flag ~= "" then
         self._entriesByFlag[flag] = entry
     end
@@ -21683,6 +21726,8 @@ local panelManager = __require("src/utility/panelManager")
 local uiDiagnostics = __require("src/utility/uiDiagnostics")
 local units = __require("src/utility/units")
 local updateManager = __require("src/utility/updateManager")
+local inputModel = __require("src/utility/inputModel")
+local inputDiagnostics = __require("src/utility/inputDiagnostics")
 
 return {
     Instance = instance,
@@ -21708,6 +21753,8 @@ return {
     UIDiagnostics = uiDiagnostics,
     Units = units,
     UpdateManager = updateManager,
+    InputModel = inputModel,
+    InputDiagnostics = inputDiagnostics,
 
     -- Convenience shortcuts
     create = instance.create,
@@ -21728,6 +21775,166 @@ return {
     getIcon = icons.get,
     createIcon = icons.create,
 }
+
+end
+__modules["src/utility/inputDiagnostics"] = function(script)
+    local require = __require
+--!strict
+-- Bounded, redacted TextBox interaction telemetry for live diagnostics.
+
+local runtime = __require("src/utility/runtime")
+
+local inputDiagnostics = {}
+local MAX_RECORDS = 128
+
+local function readProperty(target: any, property: string, fallback: any): any
+    local ok, value = pcall(function() return target[property] end)
+    return if ok then value else fallback
+end
+
+local function textLength(target: TextBox): number
+    local value = readProperty(target, "Text", "")
+    if typeof(value) ~= "string" then return 0 end
+    return utf8.len(value) or #value
+end
+
+local function geometry(target: GuiObject?): { [string]: any }?
+    if not target then return nil end
+    local pos = readProperty(target, "AbsolutePosition", Vector2.zero)
+    local size = readProperty(target, "AbsoluteSize", Vector2.zero)
+    return {
+        x = if typeof(pos) == "Vector2" then math.round(pos.X) else 0,
+        y = if typeof(pos) == "Vector2" then math.round(pos.Y) else 0,
+        width = if typeof(size) == "Vector2" then math.round(size.X) else 0,
+        height = if typeof(size) == "Vector2" then math.round(size.Y) else 0,
+        zIndex = readProperty(target, "ZIndex", 0),
+        visible = readProperty(target, "Visible", false) == true,
+        active = readProperty(target, "Active", false) == true,
+        interactable = readProperty(target, "Interactable", nil),
+    }
+end
+
+function inputDiagnostics.new(window: any, debugLogging: boolean?): any
+    local self = {
+        _window = window,
+        _records = {} :: { any },
+        _connections = {} :: { any },
+        _attached = setmetatable({}, { __mode = "k" }) :: { [Instance]: boolean },
+        _debugLogging = debugLogging == true,
+        _sequence = 0,
+    }
+
+    local function record(eventName: string, box: TextBox?, label: string?, input: InputObject?)
+        self._sequence += 1
+        local uis = runtime.UserInputService
+        local focused = if uis and uis.GetFocusedTextBox then uis:GetFocusedTextBox() else nil
+        local pop = window._popover
+        local main = window._mainFrame
+        local recordValue = {
+            sequence = self._sequence,
+            event = eventName,
+            label = label or (if box then box.Name else "window"),
+            textLength = if box then textLength(box) else nil,
+            focused = box ~= nil and focused == box,
+            focusedTextBox = if focused then focused.Name else nil,
+            inputType = if input then tostring(readProperty(input, "UserInputType", "unknown")) else nil,
+            keyCode = if input then tostring(readProperty(input, "KeyCode", "unknown")) else nil,
+            box = geometry(box),
+            row = if box and box.Parent and box.Parent:IsA("GuiObject") then geometry(box.Parent) else nil,
+            overlay = {
+                mainInteractable = if main then readProperty(main, "Interactable", nil) else nil,
+                searchVisible = window._searchPop and window._searchPop.Visible == true or false,
+                externalDimmed = pop and pop._externalDimTrans ~= nil or false,
+                popoverDepth = pop and #pop._stack or 0,
+                closingDepth = pop and #pop._closing or 0,
+                menuVisible = pop and pop._menu and pop._menu.Visible == true or false,
+                modalVisible = pop and pop._activeModal ~= nil or false,
+            },
+        }
+        table.insert(self._records, recordValue)
+        if #self._records > MAX_RECORDS then
+            table.remove(self._records, 1)
+        end
+
+        if self._debugLogging then
+            runtime.log(string.format(
+                "[SubUI InputTrace] %s label=%s len=%d focused=%s z=%s interactable=%s",
+                eventName,
+                recordValue.label,
+                recordValue.textLength or 0,
+                tostring(recordValue.focused),
+                tostring(recordValue.box and recordValue.box.zIndex or "nil"),
+                tostring(recordValue.box and recordValue.box.interactable or "nil")
+            ), window._gui)
+        end
+    end
+
+    function self:attach(box: TextBox, label: string?, _sensitive: boolean?)
+        if not box or self._attached[box] then return end
+        self._attached[box] = true
+        local function connect(signal: any, eventName: string, inputArg: boolean?)
+            if not signal or typeof(signal.Connect) ~= "function" then return end
+            local conn = signal:Connect(function(value: any)
+                record(eventName, box, label, if inputArg then value else nil)
+            end)
+            table.insert(self._connections, conn)
+        end
+        connect(box.Focused, "Focused")
+        connect(box.FocusLost, "FocusLost")
+        connect(box.InputBegan, "InputBegan", true)
+        connect(box:GetPropertyChangedSignal("Text"), "TextChanged")
+        connect(box:GetPropertyChangedSignal("CursorPosition"), "CursorChanged")
+    end
+
+    function self:scan()
+        local root = window._gui or window._mainFrame
+        if not root then return end
+        local descendants = root:GetDescendants()
+        for _, descendant in ipairs(descendants) do
+            if descendant:IsA("TextBox") then
+                self:attach(descendant, descendant.Name, false)
+            end
+        end
+    end
+
+    function self:recordWindowInput(input: InputObject)
+        record("Window.InputBegan", nil, "window", input)
+    end
+
+    function self:clear()
+        table.clear(self._records)
+    end
+
+    function self:snapshot(): { any }
+        local copy = {}
+        for _, item in ipairs(self._records) do
+            table.insert(copy, item)
+        end
+        return copy
+    end
+
+    function self:SetEnabled(enabled: boolean)
+        self._debugLogging = enabled == true
+    end
+
+    function self:Destroy()
+        for _, conn in ipairs(self._connections) do
+            pcall(function() conn:Disconnect() end)
+        end
+        table.clear(self._connections)
+        table.clear(self._records)
+        self._attached = setmetatable({}, { __mode = "k" }) :: any
+    end
+
+    if runtime.UserInputService then
+        table.insert(self._connections, runtime.UserInputService.InputBegan:Connect(function(input)
+            self:recordWindowInput(input)
+        end))
+    end
+    return self
+end
+
+return inputDiagnostics
 
 end
 __modules["src/utility/inputModality"] = function(script)
@@ -21869,6 +22076,129 @@ function inputModality:SimulateInput(inp: { UserInputType: any, KeyCode: any?, P
 end
 
 return inputModality
+
+end
+__modules["src/utility/inputModel"] = function(script)
+    local require = __require
+--!strict
+-- Pure input-state helpers shared by TextBox components and functional tests.
+
+local inputModel = {}
+
+local MASK = "\u{2022}"
+
+local function splitText(value: string): { string }
+    local chars = {}
+    local ok = pcall(function()
+        for _, codepoint in utf8.codes(value) do
+            table.insert(chars, utf8.char(codepoint))
+        end
+    end)
+    if not ok then
+        table.clear(chars)
+        for index = 1, #value do
+            table.insert(chars, value:sub(index, index))
+        end
+    end
+    return chars
+end
+
+local function appendRange(target: { string }, source: { string }, first: number, last: number)
+    for index = first, last do
+        local value = source[index]
+        if value ~= nil then
+            table.insert(target, value)
+        end
+    end
+end
+
+function inputModel.maskPassword(value: string): string
+    return string.rep(MASK, #splitText(value))
+end
+
+-- Reconcile a masked TextBox edit without exposing or corrupting the raw value.
+-- The displayed buffer is one mask character per raw codepoint. Native edits
+-- therefore map cleanly through the common prefix/suffix around the edit.
+function inputModel.reconcileMaskedEdit(
+    rawValue: string,
+    previousDisplayed: string,
+    nextDisplayed: string,
+    previousCursorPosition: number?,
+    previousSelectionStart: number?,
+    cursorPosition: number?,
+    selectionStart: number?
+): string
+    local rawChars = splitText(rawValue)
+    local previousChars = splitText(previousDisplayed)
+    local nextChars = splitText(nextDisplayed)
+
+    if #previousChars ~= #rawChars then
+        return rawValue
+    end
+
+    local oldCursor = math.clamp(previousCursorPosition or (#previousChars + 1), 1, #previousChars + 1)
+    local oldSelection = math.clamp(previousSelectionStart or oldCursor, 1, #previousChars + 1)
+    local selectionFirst = math.min(oldCursor, oldSelection)
+    local selectionLast = math.max(oldCursor, oldSelection)
+    local removedStart = selectionFirst
+    local removedCount = selectionLast - selectionFirst
+
+    if removedCount == 0 then
+        local currentCursor = math.clamp(cursorPosition or oldCursor, 1, #nextChars + 1)
+        local lengthDelta = #previousChars - #nextChars
+        removedCount = math.max(0, lengthDelta)
+        if removedCount > 0 then
+            -- A moved caret means Backspace removed the codepoints immediately
+            -- before it; an unchanged caret means Delete removed them after it.
+            removedStart = if currentCursor < oldCursor then currentCursor else oldCursor
+        else
+            removedStart = oldCursor
+        end
+    end
+
+    local insertedCount = math.max(0, #nextChars - (#previousChars - removedCount))
+    local nextEditFirst = math.clamp(removedStart, 1, #nextChars + 1)
+    local nextEditLast = nextEditFirst + insertedCount - 1
+    local inserted = {}
+    if nextEditFirst <= nextEditLast then
+        for index = nextEditFirst, nextEditLast do
+            local char = nextChars[index]
+            if char ~= MASK then
+                table.insert(inserted, char)
+            end
+        end
+    end
+
+    local result = {}
+    appendRange(result, rawChars, 1, removedStart - 1)
+    for _, char in ipairs(inserted) do
+        table.insert(result, char)
+    end
+    appendRange(result, rawChars, removedStart + removedCount, #rawChars)
+    return table.concat(result)
+end
+
+function inputModel.filterSuggestions(source: any, query: string, maxResults: number?): { string }
+    local out = {}
+    if typeof(source) ~= "table" then
+        return out
+    end
+
+    local normalized = string.lower(query or "")
+    local limit = math.max(1, math.floor(maxResults or 8))
+    for _, item in ipairs(source) do
+        local value = tostring(item)
+        if normalized == "" or string.find(string.lower(value), normalized, 1, true) then
+            table.insert(out, value)
+            if #out >= limit then
+                break
+            end
+        end
+    end
+    return out
+end
+
+return inputModel
 
 end
 __modules["src/utility/instance"] = function(script)
@@ -27774,6 +28104,7 @@ function uiDiagnostics.collect(window: any, opts: { Layout: boolean?, Contrast: 
         contrastIssues = {},
         contrastUncertain = {},
         resources = if o.Resources ~= false and window.GetResourceCounts then window:GetResourceCounts() else nil,
+        inputTrace = if o.Input ~= false and window.CollectInputDiagnostics then window:CollectInputDiagnostics() else {},
     }
 
     if o.Contrast ~= false and window._themeBinder and window._themeBinder.palette then
@@ -28588,8 +28919,12 @@ __root.utility.icons = __node("src/utility/icons")
 __root.utility.icons.Parent = __root.utility
 __root.utility.init = __node("src/utility/init")
 __root.utility.init.Parent = __root.utility
+__root.utility.inputDiagnostics = __node("src/utility/inputDiagnostics")
+__root.utility.inputDiagnostics.Parent = __root.utility
 __root.utility.inputModality = __node("src/utility/inputModality")
 __root.utility.inputModality.Parent = __root.utility
+__root.utility.inputModel = __node("src/utility/inputModel")
+__root.utility.inputModel.Parent = __root.utility
 __root.utility.instance = __node("src/utility/instance")
 __root.utility.instance.Parent = __root.utility
 __root.utility.integrityEngine = __node("src/utility/integrityEngine")

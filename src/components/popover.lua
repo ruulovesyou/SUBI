@@ -1400,6 +1400,9 @@ function popover:CreateModal(options: { [string]: any })
         tb:bind(box, "TextColor3", "text")
         tb:bind(box, "PlaceholderColor3", "muted")
         inputBox = box
+        if self._window._inputDiagnostics then
+            self._window._inputDiagnostics:scan()
+        end
 
         local err = instance.create("TextLabel", {
             Name = "ErrorLabel",

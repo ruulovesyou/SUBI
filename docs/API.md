@@ -11,3 +11,5 @@ Windows expose CreateTab, Set, Get, On, SetTheme, SetScale, SetDensity, config h
 ## Utilities
 
 SubUI.Utility exposes ConfigManager, ComponentDescriptor, FocusNavigator, InputModality, PanelManager, UIDiagnostics, Units, and UpdateManager.
+
+For executor-side input troubleshooting, pass `DebugInput = true` to `CreateWindow`. The returned window exposes `CollectInputDiagnostics()` and `SetInputDiagnosticsEnabled(enabled)`. The trace records focus, input events, cursor-independent text lengths, hitbox geometry, ZIndex, Interactable, and overlay state without recording field contents.

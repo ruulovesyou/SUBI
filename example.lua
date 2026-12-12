@@ -22,6 +22,12 @@ local function callback(label: string)
     end
 end
 
+local function sensitiveCallback(label: string)
+    return function()
+        announce(label .. " changed")
+    end
+end
+
 -- Basics: primitive controls, callbacks, descriptions, status dots, settings, and button variants.
 local basics = window:CreateTab({ Title = "Basics", Icon = "sliders-horizontal" })
 local primitive = basics:CreateGroup({ Title = "Primitive controls", Icon = "toggle-right" })
@@ -109,7 +115,7 @@ inputGroup:CreateInput({
     Sensitive = true,
     Password = true,
     Persist = false,
-    Callback = callback("Sensitive input"),
+    Callback = sensitiveCallback("Sensitive input"),
 })
 inputGroup:CreateInput({
     Flag = "multilineInput",

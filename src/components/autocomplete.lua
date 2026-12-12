@@ -4,7 +4,9 @@
 
 local utility = script.Parent.Parent.utility
 local instance = require(utility.instance)
+local runtime = require(utility.runtime)
 local componentRow = require(utility.componentRow)
+local inputModel = require(utility.inputModel)
 
 local autocomplete = {}
 autocomplete.__index = autocomplete
@@ -61,33 +63,25 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
         if myGen ~= gen or typeof(raw) ~= "table" then
             return {}
         end
-        local out = {}
-        local ql = string.lower(q)
-        for _, item in ipairs(raw) do
-            local s = tostring(item)
-            if ql == "" or string.find(string.lower(s), ql, 1, true) then
-                table.insert(out, s)
-                if #out >= maxResults then break end
-            end
-        end
-        return out
+        return inputModel.filterSuggestions(raw, q, maxResults)
     end
+
+    local optionPool: { TextButton } = {}
+    local optionSelections: { [TextButton]: string } = {}
+    local lastRenderKey = ""
+    local suppressRender = false
+    local selectionPending = false
 
     local function hideSuggestions()
         suggestionsList.Visible = false
+        lastRenderKey = ""
         if rowMeta.controlSlot.Parent ~= rowMeta.bottomRow then
             rowMeta.bottomRow.Visible = false
-        end
-        for _, child in ipairs(suggestionsList:GetChildren()) do
-            if child:IsA("GuiObject") then child:Destroy() end
         end
     end
 
     local function renderSuggestions()
-        for _, child in ipairs(suggestionsList:GetChildren()) do
-            if child:IsA("GuiObject") then child:Destroy() end
-        end
-
+        if suppressRender then return end
         local query = box.Text
         if query == "" then
             hideSuggestions()
@@ -100,43 +94,71 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
             return
         end
 
+        local renderKey = query .. "\0" .. table.concat(matches, "\0")
+        if renderKey == lastRenderKey and suggestionsList.Visible then
+            return
+        end
+        lastRenderKey = renderKey
+
         for index, suggestion in ipairs(matches) do
-            local option = instance.create("TextButton", {
-                Name = "Suggestion_" .. tostring(index),
-                Text = suggestion,
-                Font = Enum.Font.Gotham,
-                TextSize = 11,
-                TextColor3 = tb:get("text"),
-                TextXAlignment = Enum.TextXAlignment.Left,
-                AutoButtonColor = false,
-                BackgroundColor3 = tb:get("hover"),
-                BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 26),
-                LayoutOrder = index,
-                ZIndex = 4,
-                Parent = suggestionsList,
-            }) :: TextButton
-            instance.corner(option, 4)
-            instance.padding(option, 0, 8, 0, 8)
-            tb:bind(option, "TextColor3", "text")
-            tb:bind(option, "BackgroundColor3", "hover")
-            option.MouseEnter:Connect(function()
-                option.BackgroundTransparency = 0
-            end)
-            option.MouseLeave:Connect(function()
-                option.BackgroundTransparency = 1
-            end)
-            option.MouseButton1Click:Connect(function()
-                reg:set(flag, suggestion)
-                box.Text = suggestion
-                hideSuggestions()
-                box:ReleaseFocus()
-            end)
+            local option = optionPool[index]
+            if not option then
+                option = instance.create("TextButton", {
+                    Name = "Suggestion_" .. tostring(index),
+                    Text = "",
+                    Font = Enum.Font.Gotham,
+                    TextSize = 11,
+                    TextColor3 = tb:get("text"),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    AutoButtonColor = false,
+                    BackgroundColor3 = tb:get("hover"),
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 26),
+                    ZIndex = 4,
+                    Parent = suggestionsList,
+                }) :: TextButton
+                instance.corner(option, 4)
+                instance.padding(option, 0, 8, 0, 8)
+                tb:bind(option, "TextColor3", "text")
+                tb:bind(option, "BackgroundColor3", "hover")
+                option.MouseEnter:Connect(function()
+                    option.BackgroundTransparency = 0
+                end)
+                option.MouseLeave:Connect(function()
+                    option.BackgroundTransparency = 1
+                end)
+                option.MouseButton1Down:Connect(function()
+                    local selected = optionSelections[option]
+                    if not selected then return end
+                    selectionPending = true
+                    suppressRender = true
+                    reg:set(flag, selected)
+                    box.Text = selected
+                    suppressRender = false
+                    hideSuggestions()
+                    box:ReleaseFocus()
+                    task.defer(function() selectionPending = false end)
+                end)
+                optionPool[index] = option
+            end
+            option.Text = suggestion
+            optionSelections[option] = suggestion
+            option.LayoutOrder = index
+            option.Visible = true
+        end
+        for index = #matches + 1, #optionPool do
+            optionPool[index].Visible = false
         end
 
-        suggestionsList.Visible = true
         if rowMeta.controlSlot.Parent ~= rowMeta.bottomRow then
             rowMeta.bottomRow.Visible = true
+        end
+        suggestionsList.Visible = true
+    end
+
+    local function hideUnusedOptions()
+        for _, child in ipairs(suggestionsList:GetChildren()) do
+            if child:IsA("GuiButton") then child.Visible = false end
         end
     end
 
@@ -145,7 +167,22 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
 
     box.FocusLost:Connect(function()
         reg:set(flag, box.Text)
+        task.defer(function()
+            if not selectionPending then
+                hideSuggestions()
+                hideUnusedOptions()
+            end
+        end)
     end)
+
+    if runtime.UserInputService then
+        instance.own(rowMeta.row, runtime.UserInputService.InputBegan:Connect(function(input)
+            if input.KeyCode == Enum.KeyCode.Escape and box:IsFocused() then
+                hideSuggestions()
+                box:ReleaseFocus()
+            end
+        end))
+    end
 
     instance.own(rowMeta.row, reg:on(flag, function(val, old, meta)
         box.Text = tostring(val or "")
@@ -165,7 +202,6 @@ function autocomplete.new(parentGroup: any, props: { [string]: any }?)
     function self:GetSuggestions(q: string): { string } return querySuggestions(q) end
     function self:SetVisible(vis: boolean) rowMeta.row.Visible = vis == true end
     function self:Destroy() pcall(function() rowMeta.row:Destroy() end) end
-    parentGroup:_registerElement(self, flag, title, "Autocomplete", p)
     return self
 end
 
