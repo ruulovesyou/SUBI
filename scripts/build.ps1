@@ -1,6 +1,7 @@
 param(
     [string]$SourceRoot = (Join-Path $PSScriptRoot '..\src'),
-    [string]$OutputPath = (Join-Path $PSScriptRoot '..\dist\SubUI.lua')
+    [string]$OutputPath = (Join-Path $PSScriptRoot '..\dist\SubUI.lua'),
+    [string]$MainOutputPath = (Join-Path $PSScriptRoot '..\main.lua')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -8,6 +9,7 @@ $sourceRootFull = [IO.Path]::GetFullPath($SourceRoot)
 $outputFull = [IO.Path]::GetFullPath($OutputPath)
 $outputDir = Split-Path -Parent $outputFull
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+$mainFull = [IO.Path]::GetFullPath($MainOutputPath)
 
 function Get-ModuleId([string]$path) {
     $relative = [IO.Path]::GetRelativePath((Split-Path -Parent $sourceRootFull), $path).Replace('\','/')
@@ -92,4 +94,5 @@ foreach ($file in $files) {
 }
 [void]$sb.AppendLine('return __require(__root)')
 [IO.File]::WriteAllText($outputFull, $sb.ToString(), [Text.UTF8Encoding]::new($false))
-Write-Output "Built $outputFull from $($files.Count) Lua modules."
+[IO.File]::WriteAllText($mainFull, $sb.ToString(), [Text.UTF8Encoding]::new($false))
+Write-Output "Built $outputFull and $mainFull from $($files.Count) Lua modules."

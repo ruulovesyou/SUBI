@@ -76,16 +76,21 @@ foreach ($utility in @('panelManager','updateManager','focusNavigator','componen
 
 Assert-File 'scripts/build.ps1' 'standalone build script exists'
 Assert-File 'dist/SubUI.lua' 'standalone distribution exists'
+Assert-File 'main.lua' 'root executor entrypoint exists'
 Assert-File 'example.lua' 'developer example exists'
 $dist = Read-Source 'dist/SubUI.lua'
+$main = Read-Source 'main.lua'
 $example = Read-Source 'example.lua'
 Assert-Contains $dist 'local function __require' 'distribution owns its module loader'
+Assert-Contains $main 'local function __require' 'root entrypoint owns its module loader'
 if ($dist -match 'require\(script') { throw 'FAIL: distribution has external script require calls' } else { Write-Output 'PASS: distribution has no external script require calls' }
 if ($dist -match 'test04') { throw 'FAIL: distribution references legacy repository' } else { Write-Output 'PASS: distribution has no legacy repository references' }
+if ($main -match 'require\(script') { throw 'FAIL: root entrypoint has external script require calls' } else { Write-Output 'PASS: root entrypoint has no external script require calls' }
+if ((Get-FileHash (Join-Path $PSScriptRoot '..\dist\SubUI.lua')).Hash -ne (Get-FileHash (Join-Path $PSScriptRoot '..\main.lua')).Hash) { throw 'FAIL: root entrypoint differs from distribution' } else { Write-Output 'PASS: root entrypoint matches distribution' }
 if ($example -match 'require\(script') { throw 'FAIL: example has external script require calls' } else { Write-Output 'PASS: example has no external script require calls' }
 Assert-Contains $example 'loadstring' 'example uses loadstring initialization'
 Assert-Contains $example 'ruulovesyou/SUBI' 'example uses the SUBI repository'
-Assert-Contains $example 'ruulovesyou/SUBI/[0-9a-f]{40}/dist/SubUI\.lua' 'example uses a commit-pinned raw bundle'
+Assert-Contains $example 'ruulovesyou/SUBI/dev/main\.lua' 'example uses the stable dev main entrypoint'
 foreach ($category in @('Basics','Inputs','Selections','Layout','Feedback','Window Management','Configuration','Diagnostics')) {
     Assert-Contains $example ([regex]::Escape($category)) "example includes $category category"
 }

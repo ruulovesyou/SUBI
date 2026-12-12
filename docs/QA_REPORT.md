@@ -4,6 +4,7 @@
 
 - Regression contracts pass with pwsh -File tests/regressions.ps1.
 - scripts/build.ps1 produces dist/SubUI.lua from all 70 source modules.
+- scripts/build.ps1 also produces root main.lua, byte-identical to dist/SubUI.lua.
 - Source and generated bundle compile with the repository Luau compiler.
 - The build is deterministic when run twice.
 - No external dependency was installed.
