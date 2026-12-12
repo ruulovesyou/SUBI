@@ -1,6 +1,6 @@
 -- SubUI v2 Component Explorer
 local SubUI = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/ruulovesyou/SUBI/dev/main.lua?t="
+    "https://raw.githubusercontent.com/ruulovesyou/SUBI/main/main.lua?t="
     .. tostring(os.time())
 ))()
 
