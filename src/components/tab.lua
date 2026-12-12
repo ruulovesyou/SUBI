@@ -471,5 +471,26 @@ end
 function tab:CreateDual(props: { [string]: any })
     return self:_ensureTargetGroup():CreateDual(props)
 end
+function tab:CreateAutocomplete(props: { [string]: any })
+    return self:_ensureTargetGroup():CreateAutocomplete(props)
+end
+function tab:CreateCheckboxGroup(props: { [string]: any })
+    return self:_ensureTargetGroup():CreateCheckboxGroup(props)
+end
+function tab:CreateContainer(props: { [string]: any })
+    return self:_ensureTargetGroup():CreateContainer(props)
+end
+function tab:CreateGrid(props: { [string]: any })
+    return self:_ensureTargetGroup():CreateGrid(props)
+end
+function tab:CreateImageViewer(props: { [string]: any })
+    return self:_ensureTargetGroup():CreateImageViewer(props)
+end
+function tab:CreatePriorityList(props: { [string]: any })
+    return self:_ensureTargetGroup():CreatePriorityList(props)
+end
+function tab:CreateRadioGroup(props: { [string]: any })
+    return self:_ensureTargetGroup():CreateRadioGroup(props)
+end
 
 return tab

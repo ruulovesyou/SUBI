@@ -1,0 +1,71 @@
+$ErrorActionPreference = 'Stop'
+
+function Read-Source([string] $Path) {
+    return Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$Path") -Raw
+}
+
+function Assert-Contains([string] $Text, [string] $Pattern, [string] $Message) {
+    if ($Text -notmatch $Pattern) {
+        throw "FAIL: $Message"
+    }
+    Write-Output "PASS: $Message"
+}
+
+function Assert-File([string] $Path, [string] $Message) {
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\$Path") -PathType Leaf)) {
+        throw "FAIL: $Message"
+    }
+    Write-Output "PASS: $Message"
+}
+
+function Get-FunctionBody([string] $Text, [string] $FunctionName) {
+    $escaped = [regex]::Escape($FunctionName)
+    $match = [regex]::Match($Text, "(?ms)^function\s+$escaped\b(?<body>.*?)(?=^function\s|\z)")
+    if (-not $match.Success) {
+        throw "FAIL: function $FunctionName not found"
+    }
+    return $match.Groups['body'].Value
+}
+
+$config = Read-Source 'src/utility/configManager.lua'
+$toggle = Read-Source 'src/components/toggle.lua'
+$slider = Read-Source 'src/components/slider.lua'
+$dropdown = Read-Source 'src/components/dropdown.lua'
+$keybind = Read-Source 'src/components/keybind.lua'
+$runtime = Read-Source 'src/utility/runtime.lua'
+$themeStudio = Read-Source 'src/components/themeStudio.lua'
+$init = Read-Source 'src/init.lua'
+$utilityInit = Read-Source 'src/utility/init.lua'
+$autoloadEnabled = Get-FunctionBody $config 'configManager:SetAutoloadEnabled'
+$autoloadConfig = Get-FunctionBody $config 'configManager:SetAutoloadConfig'
+$reloadProfile = Get-FunctionBody $config 'configManager:ReloadProfile'
+$dropdownRefresh = Get-FunctionBody $dropdown 'dropdown:Refresh'
+
+Assert-Contains $autoloadEnabled 'self:Flush\(\)' 'autoload enable flushes pending saves'
+Assert-Contains $autoloadConfig 'self:Flush\(\)' 'autoload target flushes pending saves'
+Assert-Contains $toggle 'persist\s*=\s*props\.Persist\s*~=\s*false\s*and\s*props\.persist\s*~=\s*false' 'toggle forwards persistence'
+Assert-Contains $slider 'persist\s*=\s*props\.Persist\s*~=\s*false\s*and\s*props\.persist\s*~=\s*false' 'slider forwards persistence'
+Assert-Contains $dropdown 'persist\s*=\s*props\.Persist\s*~=\s*false\s*and\s*props\.persist\s*~=\s*false' 'dropdown forwards persistence'
+Assert-Contains $dropdownRefresh 'force\s*=\s*true' 'dropdown refresh can force changed selections'
+Assert-Contains $keybind 'captureClickSuppressed' 'keybind capture suppresses the initiating click'
+Assert-Contains $reloadProfile 'silentCallback\s*=\s*false' 'explicit reload invokes callbacks'
+Assert-Contains $runtime 'function runtime\.checkPresentationCapability' 'runtime capability check exists'
+Assert-Contains $themeStudio 'tokens\s*=\s*draft' 'theme studio persists edited tokens'
+Assert-Contains $config 'function configManager:SetCustomTheme' 'config manager persists custom themes'
+
+foreach ($component in @('themeStudio','checkboxGroup','autocomplete','container','imageViewer','priorityList','radioGroup')) {
+    Assert-Contains $init ([regex]::Escape("$component")) "public component $component is exported"
+}
+
+foreach ($utility in @('panelManager','updateManager','focusNavigator','componentDescriptor','uiDiagnostics','inputModality','units')) {
+    Assert-Contains $utilityInit ([regex]::Escape("$utility")) "utility $utility is exported"
+}
+
+Assert-File 'scripts/build.ps1' 'standalone build script exists'
+Assert-File 'dist/SubUI.lua' 'standalone distribution exists'
+Assert-File 'example.lua' 'developer example exists'
+foreach ($doc in @('README.md','AGENTS.md','CHANGELOG.md','BACKLOG.md','docs/GETTING_STARTED.md','docs/API.md','docs/COMPONENTS.md','docs/CONFIGURATION.md','docs/THEMES.md','docs/COMPATIBILITY.md','docs/QA_REPORT.md')) {
+    Assert-File $doc "documentation file $doc exists"
+}
+
+Write-Output 'All static regression contracts passed.'

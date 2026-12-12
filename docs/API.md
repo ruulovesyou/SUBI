@@ -1,0 +1,13 @@
+# API
+
+## Root
+
+SubUI:CreateWindow(props), SubUI:SetFlag(flag, value), SubUI:GetFlag(flag), SubUI:Notify(props), SubUI:SaveConfig(name), and SubUI:LoadConfig(name) are the primary entry points.
+
+## Window
+
+Windows expose CreateTab, Set, Get, On, SetTheme, SetScale, SetDensity, config helpers, diagnostics, and Destroy.
+
+## Utilities
+
+SubUI.Utility exposes ConfigManager, ComponentDescriptor, FocusNavigator, InputModality, PanelManager, UIDiagnostics, Units, and UpdateManager.

@@ -383,6 +383,7 @@ function dropdown.new(parentGroup: any, props: { [string]: any }?)
         type = if isMulti then "multi" else "select",
         default = defaultVal,
         options = options,
+        persist = props.Persist ~= false and props.persist ~= false,
     })
 
     if settingsSpec ~= nil and settingsSpec ~= false then
@@ -907,8 +908,12 @@ function dropdown:Refresh(newOptions: { string })
         type = if self._isMulti then "multi" else "select",
         default = if self._isMulti then {} else (self._options[1] or ""),
         options = self._options,
+        persist = self._props.Persist ~= false and self._props.persist ~= false,
     })
-    reg:set(self._flag, preserved)
+    local changed = if self._isMulti then not (typeof(current) == "table" and #current == #preserved and table.concat(current, "\0") == table.concat(preserved, "\0")) else current ~= preserved
+    if changed then
+        reg:set(self._flag, preserved, { force = true })
+    end
 end
 
 function dropdown:Set(val: any) self._window._registry:set(self._flag, val) end

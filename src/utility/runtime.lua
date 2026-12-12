@@ -70,6 +70,13 @@ function runtime.getSecurityDiagnostics(ctx: any?): { [string]: any }
     return security.getDiagnostics(ctx)
 end
 
+function runtime.checkPresentationCapability(capability: string): boolean
+    if capability == "gamepadSink" then
+        return runtime.ContextActionService ~= nil or security.getService("ContextActionService") ~= nil
+    end
+    return true
+end
+
 -- Routine internal warnings are suppressed under SecureMode (Balanced/Strict) to avoid LogService fingerprinting,
 -- while critical initialization/fail-closed errors remain intact.
 function runtime.warn(msg: string, contextInst: Instance?)

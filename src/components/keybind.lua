@@ -301,6 +301,7 @@ function keybind.new(parentGroup: any, props: { [string]: any }?)
 
     local capturing = false
     local captureStartedAt = 0
+    local captureClickSuppressed = false
     local pulseToken = 0
     local toggleState = false
     local fieldHovered = false
@@ -449,13 +450,13 @@ function keybind.new(parentGroup: any, props: { [string]: any }?)
                     if inp.UserInputType == Enum.UserInputType.MouseButton1 and (os.clock() - captureStartedAt) < 0.08 then
                         return
                     end
-                    -- Check if click is outside keyDisplay: outside MouseButton1 cancels capture
                     local pos = inp.Position
                     local absPos = keyDisplay.AbsolutePosition
                     local absSize = keyDisplay.AbsoluteSize
                     local inside = pos and absSize.X > 0 and pos.X >= absPos.X and pos.X <= absPos.X + absSize.X
                         and pos.Y >= absPos.Y and pos.Y <= absPos.Y + absSize.Y
-                    if inp.UserInputType == Enum.UserInputType.MouseButton1 and not inside then
+                    if inp.UserInputType == Enum.UserInputType.MouseButton1 and inside then
+                        captureClickSuppressed = true
                         stopCapture()
                         return
                     end
@@ -473,7 +474,13 @@ function keybind.new(parentGroup: any, props: { [string]: any }?)
 
     instance.own(row, stopCapture)
 
-    keyDisplay.MouseButton1Click:Connect(startCapture)
+    keyDisplay.MouseButton1Click:Connect(function()
+        if captureClickSuppressed then
+            captureClickSuppressed = false
+            return
+        end
+        startCapture()
+    end)
     keyDisplay.MouseEnter:Connect(function()
         if not instance.isInteractive(row) then return end
         fieldHovered = true

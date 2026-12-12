@@ -74,6 +74,7 @@ function slider.new(parentGroup: any, props: { [string]: any }?)
         max = max,
         step = step,
         unit = unit,
+        persist = props.Persist ~= false and props.persist ~= false,
     })
 
     if settingsSpec ~= nil and settingsSpec ~= false then

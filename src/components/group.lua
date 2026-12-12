@@ -21,6 +21,12 @@ local colorpicker = require(script.Parent.colorpicker)
 local keybind = require(script.Parent.keybind)
 local paragraph = require(script.Parent.paragraph)
 local console = require(script.Parent.console)
+local autocomplete = require(script.Parent.autocomplete)
+local checkboxGroup = require(script.Parent.checkboxGroup)
+local container = require(script.Parent.container)
+local imageViewer = require(script.Parent.imageViewer)
+local priorityList = require(script.Parent.priorityList)
+local radioGroup = require(script.Parent.radioGroup)
 
 local group = {}
 group.__index = group
@@ -342,6 +348,31 @@ end
 function group:CreateDual(props: { [string]: any }?)
     local p = props or {}
     return self:_registerElement(dualSlider.new(self, p), p.Flag or p.flag, p.Title or p.title or p.Name or p.name, "dual", p)
+end
+function group:CreateAutocomplete(props: { [string]: any }?)
+    local p = props or {}
+    return self:_registerElement(autocomplete.new(self, p), p.Flag or p.flag, p.Title or p.title or p.Name or p.name, "autocomplete", p)
+end
+function group:CreateCheckboxGroup(props: { [string]: any }?)
+    local p = props or {}
+    return self:_registerElement(checkboxGroup.new(self, p), p.Flag or p.flag, p.Title or p.title or p.Name or p.name, "checkboxGroup", p)
+end
+function group:CreateContainer(props: { [string]: any }?)
+    return container.newStack(self, props or {})
+end
+function group:CreateGrid(props: { [string]: any }?)
+    return container.newGrid(self, props or {})
+end
+function group:CreateImageViewer(props: { [string]: any }?)
+    return imageViewer.new(self, props or {})
+end
+function group:CreatePriorityList(props: { [string]: any }?)
+    local p = props or {}
+    return self:_registerElement(priorityList.new(self, p), p.Flag or p.flag, p.Title or p.title or p.Name or p.name, "priorityList", p)
+end
+function group:CreateRadioGroup(props: { [string]: any }?)
+    local p = props or {}
+    return self:_registerElement(radioGroup.new(self, p), p.Flag or p.flag, p.Title or p.title or p.Name or p.name, "radioGroup", p)
 end
 
 -- Positional shorthand API (all accept optional trailing Lucide/rbxassetid icon and extraProps!)

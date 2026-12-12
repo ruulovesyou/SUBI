@@ -38,7 +38,7 @@ function themeStudio.open(window: any)
                 window._configManager:SetCustomTheme({
                     name = tostring(draft.name or "Studio"),
                     base = tostring(origPalette.name or "Obsidian"),
-                    tokens = {},
+                    tokens = draft,
                 })
             end
         end,

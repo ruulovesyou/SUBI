@@ -121,6 +121,14 @@ local function validateWorkspace(raw: any): { [string]: any }
             ws.theme = raw.theme
         end
     end
+    if typeof(raw.customTheme) == "table" and typeof(raw.customTheme.tokens) == "table" then
+        ws.customTheme = {
+            name = tostring(raw.customTheme.name or "Custom"),
+            base = tostring(raw.customTheme.base or "Original"),
+            tokens = cloneTable(raw.customTheme.tokens),
+        }
+        ws.theme = "Custom"
+    end
     if typeof(raw.autoScale) == "boolean" then
         ws.autoScale = raw.autoScale
     end
@@ -567,6 +575,11 @@ function configManager:_captureWorkspaceState(): { [string]: any }
     local mainSize = win._mainFrame.Size
     return {
         theme = win._themeName or "Original",
+        customTheme = if typeof(win._customTheme) == "table" then {
+            name = "Custom",
+            base = "Original",
+            tokens = cloneTable(win._customTheme),
+        } else nil,
         scale = math.round((win._scale or 1) * 100) / 100,
         autoScale = win._autoScale == true,
         density = win._density or "Standard",
@@ -719,6 +732,10 @@ function configManager:SaveNow(force: boolean?, expectedSeq: number?): (boolean,
 end
 
 function configManager:SetAutoloadEnabled(enabled: boolean): (boolean, string?)
+    local flushed, flushErr = self:Flush()
+    if not flushed and flushErr and flushErr ~= "disabled" then
+        return false, flushErr
+    end
     if typeof(self._doc.autoload) ~= "table" then
         self._doc.autoload = { enabled = false, config = nil }
     end
@@ -744,6 +761,10 @@ function configManager:SetAutoloadEnabled(enabled: boolean): (boolean, string?)
 end
 
 function configManager:SetAutoloadConfig(name: string?): (boolean, string?)
+    local flushed, flushErr = self:Flush()
+    if not flushed and flushErr and flushErr ~= "disabled" then
+        return false, flushErr
+    end
     if typeof(self._doc.autoload) ~= "table" then
         self._doc.autoload = { enabled = false, config = nil }
     end
@@ -756,6 +777,30 @@ function configManager:SetAutoloadConfig(name: string?): (boolean, string?)
         end
         self._doc.autoload.config = name
     end
+    if self._enabled then
+        return self:_writeDocument(true)
+    end
+    return true, nil
+end
+
+function configManager:SetCustomTheme(theme: { [string]: any }?): (boolean, string?)
+    local tokens = if theme and typeof(theme.tokens) == "table" then cloneTable(theme.tokens) else nil
+    if not tokens then
+        return false, "invalid_theme"
+    end
+    local custom = {
+        name = tostring(theme.name or "Custom"),
+        base = tostring(theme.base or "Original"),
+        tokens = tokens,
+    }
+    self._window._customTheme = cloneTable(tokens)
+    self._doc.workspace = self._doc.workspace or {}
+    self._doc.workspace.theme = "Custom"
+    self._doc.workspace.customTheme = custom
+    if self._window.SetTheme then
+        self._window:SetTheme(tokens)
+    end
+    self._dirty = true
     if self._enabled then
         return self:_writeDocument(true)
     end
@@ -1036,7 +1081,7 @@ function configManager:ReloadProfile(profileName: string?): (boolean, string?)
     end
     self._doc.activeProfile = target
     self:_syncWindowProfileCache()
-    self._window:_applyLoadedProfile(profileData)
+    self._window:_applyLoadedProfile(profileData, { silentCallback = false })
     self._dirty = false
     return true, nil
 end

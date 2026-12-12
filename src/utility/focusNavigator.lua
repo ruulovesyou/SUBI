@@ -182,6 +182,8 @@ function focusNavigator:RegisterGroup(groupScope: any, focusables: { GuiObject }
     end
 end
 
+focusNavigator.registerGroup = focusNavigator.RegisterGroup
+
 function focusNavigator:PushOverlay(root: GuiObject, onClose: (() -> ())?)
     table.insert(self._overlayStack, {
         root = root,

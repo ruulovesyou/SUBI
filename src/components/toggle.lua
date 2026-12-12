@@ -44,6 +44,7 @@ function toggle.new(parentGroup: any, props: { [string]: any }?)
         flag = flag,
         type = "toggle",
         default = defaultVal,
+        persist = props.Persist ~= false and props.persist ~= false,
     })
 
     if settingsSpec ~= nil and settingsSpec ~= false then

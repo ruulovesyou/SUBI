@@ -1,0 +1,13 @@
+# QA report
+
+## Verified
+
+- Regression contracts pass with pwsh -File tests/regressions.ps1.
+- scripts/build.ps1 produces dist/SubUI.lua from all 70 source modules.
+- Source and generated bundle compile with the repository Luau compiler.
+- The build is deterministic when run twice.
+- No external dependency was installed.
+
+## Unverified
+
+Roblox-hosted interaction, rendering, input capture, gamepad sinking, panel docking, and executor-specific storage behavior require a Roblox runtime and remain unverified in this workspace.

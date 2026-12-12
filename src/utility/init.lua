@@ -18,6 +18,13 @@ local storage = require(script.storage)
 local configManager = require(script.configManager)
 local componentStyle = require(script.componentStyle)
 local componentRow = require(script.componentRow)
+local componentDescriptor = require(script.componentDescriptor)
+local focusNavigator = require(script.focusNavigator)
+local inputModality = require(script.inputModality)
+local panelManager = require(script.panelManager)
+local uiDiagnostics = require(script.uiDiagnostics)
+local units = require(script.units)
+local updateManager = require(script.updateManager)
 
 return {
     Instance = instance,
@@ -36,6 +43,13 @@ return {
     Lifecycle = lifecycle,
     Storage = storage,
     ConfigManager = configManager,
+    ComponentDescriptor = componentDescriptor,
+    FocusNavigator = focusNavigator,
+    InputModality = inputModality,
+    PanelManager = panelManager,
+    UIDiagnostics = uiDiagnostics,
+    Units = units,
+    UpdateManager = updateManager,
 
     -- Convenience shortcuts
     create = instance.create,

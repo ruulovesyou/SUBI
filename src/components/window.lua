@@ -16,6 +16,11 @@ local cs = require(utility.componentStyle)
 local positionEngine = require(utility.positionEngine)
 local lifecycle = require(utility.lifecycle)
 local configManager = require(utility.configManager)
+local inputModality = require(utility.inputModality)
+local focusNavigator = require(utility.focusNavigator)
+local panelManager = require(utility.panelManager)
+local uiDiagnostics = require(utility.uiDiagnostics)
+local themeStudio = require(script.Parent.themeStudio)
 
 local themes = require(script.Parent.Parent.themes)
 local notification = require(script.Parent.notification)
@@ -643,6 +648,7 @@ function window.new(framework: any, props: { [string]: any }?)
         _reopenBtn = reopen,
         _reopenScale = reopenScale,
         _overlayRoot = overlayRoot,
+        _overlayLayer = overlayRoot,
         _brand = brand,
         _brandPad = brandPad,
         _brandIcon = brandIcon,
@@ -722,6 +728,9 @@ function window.new(framework: any, props: { [string]: any }?)
     self._popover = popMgr
     self._tooltip = tipMgr
     self._notification = notifStack
+    self._inputModality = initScope:add(inputModality.new(self, initScope))
+    self._focusNavigator = initScope:add(focusNavigator.new(self, initScope, self._inputModality, tb))
+    self._panelManager = initScope:add(panelManager.new(self))
 
     local ws = runtime.Workspace
     self._vpConn = nil
@@ -1048,6 +1057,18 @@ function window.new(framework: any, props: { [string]: any }?)
     return builtOrErr
 end
 
+function window:OpenThemeStudio()
+    return themeStudio.open(self)
+end
+
+function window:CollectDiagnostics(opts: any?)
+    return uiDiagnostics.collect(self, opts)
+end
+
+function window:ExportIssueBundle(opts: any?)
+    return uiDiagnostics.exportIssueBundle(self, opts)
+end
+
 function window:_fontSize(delta: number?): number
     return math.max(10, self._textSize + (delta or 0))
 end
@@ -1345,7 +1366,10 @@ function window:_applyLoadedProfile(profileData: { [string]: any }, opts: { sile
     local silentCb = if opts and opts.silentCallback ~= nil then opts.silentCallback else true
 
     local ws = if typeof(profileData.workspace) == "table" then profileData.workspace else {}
-    if typeof(ws.theme) == "string" then
+    if ws.theme == "Custom" and typeof(ws.customTheme) == "table" and typeof(ws.customTheme.tokens) == "table" then
+        self._customTheme = table.clone(ws.customTheme.tokens)
+        self:SetTheme(self._customTheme)
+    elseif typeof(ws.theme) == "string" then
         self:SetTheme(ws.theme)
     elseif self._themeBinder:palette() == nil then
         self:SetTheme(self._themeName or "Original")
