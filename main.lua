@@ -7218,7 +7218,7 @@ function popover:_syncInput(active: boolean)
         local dialogOpen = (self._dialogMask and self._dialogMask.Visible == true) or modalOpen
         local menuOpen = self._menu and self._menu.Visible == true
         if win._mainFrame then
-            local blockMainFrame = (stackCount > 0) or (#self._closing > 0) or dialogOpen or menuOpen
+            local blockMainFrame = (stackCount > 0) or (#self._closing > 0) or dialogOpen or menuOpen;
             (win._mainFrame :: any).Interactable = not blockMainFrame
         end
         for i, entry in ipairs(self._stack) do
