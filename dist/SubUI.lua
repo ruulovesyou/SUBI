@@ -1990,6 +1990,8 @@ function console.new(parentGroup: any, props: { [string]: any }?)
     local descText = props.Description or props.description
     local hasTitle = typeof(titleText) == "string" and titleText ~= ""
     local hasDesc = typeof(descText) == "string" and descText ~= ""
+    local lines: { { raw: string, level: string } } = {}
+    local rawLines: { string } = {}
 
     local panelHeight = math.max(48, tonumber(props.Height or props.height) or 120)
     local follow = props.Follow == true or props.follow == true
@@ -2055,7 +2057,7 @@ function console.new(parentGroup: any, props: { [string]: any }?)
             if not instance.isInteractive(row) or not window._popover:CanInteract(row) then return end
             local fn = resolveClipboard()
             if fn then
-                pcall(fn, table.concat((row :: any)._lines or {}, "\n"))
+                pcall(fn, table.concat(rawLines, "\n"))
             end
         end)
     end
@@ -2123,10 +2125,6 @@ function console.new(parentGroup: any, props: { [string]: any }?)
         })
         tb:bind(descLbl, "TextColor3", "muted")
     end
-
-    local lines: { { raw: string, level: string } } = {}
-    local rawLines: { string } = {}
-    (row :: any)._lines = rawLines
 
     local self = setmetatable({
         _window = window,
