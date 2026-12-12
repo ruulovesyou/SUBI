@@ -101,7 +101,12 @@ end
 
 function instance.create(className: string, props: { [string]: any }?, children: { Instance }?): Instance
     local inst = Instance.new(className)
-    if inst:IsA("GuiObject") then inst.BorderSizePixel = 0 end
+    if inst:IsA("GuiObject") then
+        inst.BorderSizePixel = 0
+        if not props or props.Interactable == nil then
+            inst.Interactable = true
+        end
+    end
     if inst:IsA("TextBox") then
         if not props or props.Active == nil then
             inst.Active = true
