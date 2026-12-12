@@ -157,8 +157,8 @@ if ($distNormalized -ne $mainNormalized) { throw 'FAIL: root entrypoint differs 
 if ($example -match 'require\(script') { throw 'FAIL: example has external script require calls' } else { Write-Output 'PASS: example has no external script require calls' }
 Assert-Contains $example 'loadstring' 'example uses loadstring initialization'
 Assert-Contains $example 'loadstring\(game:HttpGet\(' 'example uses direct executor initialization'
-Assert-Contains $example 'ruulovesyou/SUBI/7b27f18/main\.lua\?t=' 'example uses the verified main bundle with cache busting'
-Assert-Contains $example '\.\.\s*tostring\(os\.time\(\)\)' 'example uses timestamp cache busting'
+Assert-Contains $example 'ruulovesyou/SUBI/7b27f18/main\.lua"\s*,\s*true' 'example uses the verified main bundle with executor caching enabled'
+if ($example -match 'os\.time\(\)') { throw 'FAIL: example adds an unnecessary timestamp to the requested loader' } else { Write-Output 'PASS: example uses the requested direct loader URL' }
 if ($example -match 'readfile|SUBUI_LOCAL_BUNDLE|SubUI loader failed|request\s*=|syn\.') { throw 'FAIL: example contains loader abstractions or fallbacks' } else { Write-Output 'PASS: example has no loader abstractions or fallbacks' }
 Assert-Contains $example 'SubUI:CreateWindow' 'example uses the public CreateWindow API'
 foreach ($category in @('Basics','Inputs','Selections','Layout','Feedback','Window Management','Configuration','Diagnostics')) {

@@ -1,7 +1,7 @@
 -- SubUI v2 Component Explorer
 local SubUI = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/ruulovesyou/SUBI/7b27f18/main.lua?t="
-    .. tostring(os.time())
+    "https://raw.githubusercontent.com/ruulovesyou/SUBI/7b27f18/main.lua",
+    true
 ))()
 
 local window = SubUI:CreateWindow({
