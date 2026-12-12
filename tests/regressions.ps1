@@ -86,14 +86,16 @@ Assert-Contains $main 'local function __require' 'root entrypoint owns its modul
 if ($dist -match 'require\(script') { throw 'FAIL: distribution has external script require calls' } else { Write-Output 'PASS: distribution has no external script require calls' }
 if ($dist -match 'test04') { throw 'FAIL: distribution references legacy repository' } else { Write-Output 'PASS: distribution has no legacy repository references' }
 if ($main -match 'require\(script') { throw 'FAIL: root entrypoint has external script require calls' } else { Write-Output 'PASS: root entrypoint has no external script require calls' }
-if ((Get-FileHash (Join-Path $PSScriptRoot '..\dist\SubUI.lua')).Hash -ne (Get-FileHash (Join-Path $PSScriptRoot '..\main.lua')).Hash) { throw 'FAIL: root entrypoint differs from distribution' } else { Write-Output 'PASS: root entrypoint matches distribution' }
+$distNormalized = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\dist\SubUI.lua') -Raw) -replace "`r`n", "`n"
+$mainNormalized = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\main.lua') -Raw) -replace "`r`n", "`n"
+if ($distNormalized -ne $mainNormalized) { throw 'FAIL: root entrypoint differs from distribution' } else { Write-Output 'PASS: root entrypoint matches distribution' }
 if ($example -match 'require\(script') { throw 'FAIL: example has external script require calls' } else { Write-Output 'PASS: example has no external script require calls' }
 Assert-Contains $example 'loadstring' 'example uses loadstring initialization'
-Assert-Contains $example 'game:HttpGet' 'example supports direct executor HTTP loading'
-Assert-Contains $example 'SUBUI_LOCAL_BUNDLE' 'example supports an explicit local bundle override'
-Assert-Contains $example 'SubUI loader failed' 'example reports loader failures explicitly'
-Assert-Contains $example 'ruulovesyou/SUBI' 'example uses the SUBI repository'
-Assert-Contains $example 'ruulovesyou/SUBI/dev/main\.lua' 'example uses the stable dev main entrypoint'
+Assert-Contains $example 'loadstring\(game:HttpGet\(' 'example uses direct executor initialization'
+Assert-Contains $example 'ruulovesyou/SUBI/dev/main\.lua\?t=' 'example uses the live dev bundle with cache busting'
+Assert-Contains $example '\.\.\s*tostring\(os\.time\(\)\)' 'example uses timestamp cache busting'
+if ($example -match 'readfile|SUBUI_LOCAL_BUNDLE|SubUI loader failed|request\s*=|syn\.') { throw 'FAIL: example contains loader abstractions or fallbacks' } else { Write-Output 'PASS: example has no loader abstractions or fallbacks' }
+Assert-Contains $example 'SubUI:CreateWindow' 'example uses the public CreateWindow API'
 foreach ($category in @('Basics','Inputs','Selections','Layout','Feedback','Window Management','Configuration','Diagnostics')) {
     Assert-Contains $example ([regex]::Escape($category)) "example includes $category category"
 }

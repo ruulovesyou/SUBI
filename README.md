@@ -4,7 +4,7 @@ SubUI v2 is a modular Roblox/Luau UI library with configuration persistence, the
 
 ## Quick start
 
-SubUI is an executor-based library. Use the generated root main.lua entrypoint with loadstring, or use the loader at the top of example.lua, which fetches the stable dev/main.lua GitHub path and supports an explicit local override. The source tree stays modular for development and is not a Roblox Studio ModuleScript package.
+SubUI is an executor-based library. Use the generated root main.lua entrypoint with loadstring, or use the direct loader at the top of example.lua, which fetches the stable main/main.lua GitHub path. The source tree stays modular for development and is not a Roblox Studio ModuleScript package.
 
 See docs/GETTING_STARTED.md, docs/API.md, and docs/COMPONENTS.md.
 
